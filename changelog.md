@@ -47,6 +47,13 @@ TEMPLATE_END
 
 -->
 
+## [3.2.1] - 28-Nov-2026
+
+### Changed
+
+- When CARDS_TEAM doesn't match a team (for example after the team is renamed, which changes
+  its short name), the error lists the teams your API key can use, with their short names.
+
 ## [3.2.0] - 28-Nov-2026
 
 ### Breaking Change

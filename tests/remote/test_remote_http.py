@@ -27,7 +27,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.seen.append(("GET", self.path, self.headers["Authorization"], None))
         self.user_agents.append(self.headers["User-Agent"])
-        self._reply(200, {"count": 7})
+        if self.path == "/teams/api/teams/":
+            self._reply(200, {"results": [{"name": "Red Sox", "slug": "sox"}, {"name": "Yankees", "slug": "yanks"}]})
+        elif self.path.startswith("/a/gone/"):
+            self._reply(404, {"detail": "Not found."})
+        else:
+            self._reply(200, {"count": 7})
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
@@ -88,7 +93,9 @@ def test_query_params_are_encoded(server):
         (500, "oops", RemoteError, r"Request failed \(500\): oops"),
     ],
 )
-def test_check_errors(status, payload, error, match):
+def test_check_errors(status, payload, error, match, monkeypatch):
+    # No teams list to offer (see test_team_not_found_lists_teams)
+    monkeypatch.setattr(RemoteCardsDB, "_send", lambda self, method, url, body=None: (404, None))
     db = RemoteCardsDB("http://cards.test", "sox", "secret-key")
     with pytest.raises(error, match=match):
         db._check(status, payload)
@@ -102,3 +109,35 @@ def test_parse_empty_and_non_json():
 def test_user_agent_names_the_cli_version(server):
     RemoteCardsDB(server, "sox", "secret-key").count()
     assert Handler.user_agents == [f"cards/{cards.__version__}"]
+
+
+def test_team_not_found_lists_teams(server):
+    """A renamed team gets a new short name, so a 404 for the team lists the ones the key can use."""
+    db = RemoteCardsDB(server, "gone", "secret-key")
+    with pytest.raises(RemoteError) as excinfo:
+        db.count()
+    message = str(excinfo.value)
+    assert message.startswith("Team 'gone' not found")
+    assert "CARDS_TEAM is the team's short name" in message
+    assert "  sox    (Red Sox)\n  yanks  (Yankees)" in message
+    assert Handler.seen[-1][:3] == ("GET", "/teams/api/teams/", "Api-Key secret-key")
+
+
+def test_team_not_found_without_a_teams_list(monkeypatch):
+    monkeypatch.setattr(RemoteCardsDB, "_send", lambda self, method, url, body=None: (401, None))
+    db = RemoteCardsDB("http://cards.test", "gone", "secret-key")
+    with pytest.raises(RemoteError) as excinfo:
+        db._check(404, None)
+    assert "CARDS_TEAM is the team's short name" in str(excinfo.value)
+    assert "one of your teams" not in str(excinfo.value)
+
+
+def test_team_not_found_when_the_teams_list_cant_be_reached(monkeypatch):
+    def unreachable(self, method, url, body=None):
+        raise RemoteError("Can't reach http://cards.test")
+
+    monkeypatch.setattr(RemoteCardsDB, "_send", unreachable)
+    db = RemoteCardsDB("http://cards.test", "gone", "secret-key")
+    with pytest.raises(RemoteError) as excinfo:
+        db._check(404, None)
+    assert "CARDS_TEAM is the team's short name" in str(excinfo.value)

@@ -58,6 +58,10 @@ class RemoteCardsDB:
         url = f"{self._base}{resource}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
+        return self._send(method, url, body)
+
+    def _send(self, method: str, url: str, body=None):
+        """Send a request to url; return (status, parsed JSON body or None)."""
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(url, data=data, method=method)
         request.add_header("Authorization", f"Api-Key {self._api_key}")
@@ -86,7 +90,7 @@ class RemoteCardsDB:
                 f"Not allowed: check CARDS_API_KEY, and that you're a member of team '{self._team}'."
             )
         if status == 404:
-            raise RemoteError(f"Team '{self._team}' not found at {self._url}.")
+            raise RemoteError(self._team_not_found())
         if status == 400 and isinstance(payload, dict) and isinstance(payload.get("owner"), dict):
             owner_error = payload["owner"]
             raise OwnerNotFound(
@@ -105,6 +109,25 @@ class RemoteCardsDB:
         if status == 400 and isinstance(payload, dict) and "name" in payload:
             raise RemoteError(_message(payload["name"]))
         raise RemoteError(f"Request failed ({status}): {payload}")
+
+    def _team_not_found(self) -> str:
+        """The error for a CARDS_TEAM that doesn't match a team, listing the teams the API key can use."""
+        message = f"Team '{self._team}' not found at {self._url}."
+        hint = (
+            "CARDS_TEAM is the team's short name from its web address (/a/<team>/), which can change"
+            " when the team is renamed."
+        )
+        try:
+            status, payload = self._send("GET", f"{self._url}/teams/api/teams/")
+        except RemoteError:
+            status, payload = None, None
+        teams = payload.get("results", payload) if isinstance(payload, dict) else payload
+        if status != 200 or not isinstance(teams, list) or not teams:
+            return f"{message}\n{hint}"
+        width = max(len(t["slug"]) for t in teams)
+        listed = "\n".join(f"  {t['slug']:<{width}}  ({t['name']})" for t in teams)
+        docs = "See the documentation for more details.\n  https://cards.pythontest.com/guide/cli/"
+        return f"{message}\n{hint}\nSet CARDS_TEAM to one of your teams:\n{listed}\n{docs}"
 
     # --- conversion ---------------------------------------------------------------
 
