@@ -96,10 +96,10 @@ def test_update(cards_db):
 
 expected_output = """\
 
-  ID   state   owner   summary    
- ──────────────────────────────── 
-  1    todo            some task  
-  2    todo            another
+  ID   state   summary    
+ ──────────────────────── 
+  1    todo    some task  
+  2    todo    another
 """
 
 
@@ -115,6 +115,57 @@ def test_main(cards_db):
     cards_db.add_card(cards.Card("another"))
     output = cards_cli("")
     assert output.strip() == expected_output.strip()
+
+
+def test_list_shows_owner_column_when_any_card_has_one(cards_db):
+    cards_db.add_card(cards.Card("some task"))
+    cards_db.add_card(cards.Card("another", owner="brian"))
+    output = cards_cli("list")
+    assert "owner" in output
+    assert "brian" in output
+
+
+def test_list_owner_column_follows_listed_cards(cards_db):
+    """The owner of a card that isn't listed doesn't bring the column back."""
+    cards_db.add_card(cards.Card("some task"))
+    cards_db.add_card(cards.Card("parked", owner="brian", priority="later"))
+    assert "owner" not in cards_cli("list")
+    assert "owner" in cards_cli("list --later")
+
+
+@pytest.mark.parametrize(
+    "options",
+    ["-s all", "--later", "-a", "-o brian", "-o brian -s done"],
+)
+def test_main_takes_list_options(cards_db, options):
+    cards_db.add_card(cards.Card("some task", owner="brian", priority="later"))
+    i = cards_db.add_card(cards.Card("done task", owner="brian"))
+    cards_db.finish(i)
+    assert cards_cli(options) == cards_cli(f"list {options}")
+
+
+def test_options_before_a_command_are_an_error(cards_db):
+    out = cards_cli("-s all count")
+    assert out == "Error: put options after the command: cards count [OPTIONS]"
+
+
+def test_search(cards_db):
+    cards_db.add_card(cards.Card("fix the login page"))
+    i = cards_db.add_card(cards.Card("old work", details="the LOGIN form"))
+    cards_db.finish(i)
+    cards_db.add_card(cards.Card("login someday", priority="later"))
+    cards_db.add_card(cards.Card("unrelated"))
+    out = cards_cli("search login")
+    assert "fix the login page" in out and "old work" in out and "login someday" in out
+    assert "unrelated" not in out
+    assert "list" in out and "later" in out  # both lists, so a list column
+    assert "unrelated" in cards_cli("search 4")  # a card id
+    assert "fix the login page" not in cards_cli("search login someday")
+
+
+def test_search_no_match(cards_db):
+    cards_db.add_card(cards.Card("something"))
+    assert cards_cli("search nothing like it") == "No matching cards."
 
 
 # Error cases
@@ -206,7 +257,7 @@ def test_details_invalid_id(cards_db):
 
 def test_list_shows_sooner_with_later_note(cards_db):
     cards_db.add_card(cards.Card("soon"))
-    cards_db.add_card(cards.Card("someday", later=True))
+    cards_db.add_card(cards.Card("someday", priority="later"))
     out = cards_cli("list")
     assert "soon" in out and "someday" not in out
     assert "1 more on the Later list: cards list --later" in out
@@ -214,14 +265,14 @@ def test_list_shows_sooner_with_later_note(cards_db):
 
 def test_list_later(cards_db):
     cards_db.add_card(cards.Card("soon"))
-    cards_db.add_card(cards.Card("someday", later=True))
+    cards_db.add_card(cards.Card("someday", priority="later"))
     out = cards_cli("list --later")
     assert "someday" in out and "soon\n" not in out and "more on the Later list" not in out
 
 
 def test_list_all_shows_list_column(cards_db):
     cards_db.add_card(cards.Card("soon"))
-    cards_db.add_card(cards.Card("someday", later=True))
+    cards_db.add_card(cards.Card("someday", priority="later"))
     out = cards_cli("list --all")
     assert "list" in out and "sooner" in out and "later" in out and "someday" in out
 
@@ -236,7 +287,7 @@ def test_later_and_sooner(cards_db):
     cards_cli(f"later {i}")
     assert cards_db.get_card(i).later is True
     cards_cli(f"sooner {i}")
-    assert cards_db.get_card(i).later is None
+    assert cards_db.get_card(i).later is False
 
 
 def test_later_invalid_id(cards_db):
@@ -256,8 +307,8 @@ def test_list_hides_done_by_default(cards_db):
 
 
 def test_later_note_counts_open_cards_only(cards_db):
-    cards_db.add_card(cards.Card("parked", later=True))
-    cards_db.add_card(cards.Card("parked and done", state="done", later=True))
+    cards_db.add_card(cards.Card("parked", priority="later"))
+    cards_db.add_card(cards.Card("parked and done", state="done", priority="later"))
     assert "1 more on the Later list" in cards_cli("list")
 
 
@@ -290,8 +341,46 @@ def test_add_and_update_priority(cards_db):
     assert cards_db.list_cards()[0].priority == "high"
     cards_cli("update 1 --priority normal")
     assert cards_db.get_card(1).priority is None
-    cards_cli("update 1 -P low")
-    assert cards_db.get_card(1).priority == "low"
+    cards_cli("update 1 -P later")
+    assert cards_db.get_card(1).later
+    cards_cli("update 1 -P normal")
+    cards_cli("update 1 --later")
+    assert cards_db.get_card(1).priority == "later"
+
+
+def test_later_is_a_priority(cards_db):
+    """--later and -P later are the same, everywhere."""
+    cards_cli("add idea --later")
+    cards_cli("add other -P later")
+    cards_cli("add soon")
+    assert [c.priority for c in cards_db.list_cards()] == ["later", "later", None]
+    for option in ("--later", "-P later"):
+        out = cards_cli(f"list {option}")
+        assert "idea" in out and "other" in out and "soon" not in out
+    out = cards_cli("add bad --later -P high")
+    assert "can't go with -P high" in out
+    assert cards_db.count() == 3
+
+
+def test_list_by_priority(cards_db):
+    cards_db.add_card(cards.Card("urgent", priority="high"))
+    cards_db.add_card(cards.Card("regular"))
+    out = cards_cli("list -P high")
+    assert "urgent" in out and "regular" not in out
+    out = cards_cli("list -P normal")
+    assert "regular" in out and "urgent" not in out
+
+
+def test_old_local_cards_keep_their_list(cards_db):
+    """Before 3.2, local cards had a `later` flag and could be low priority."""
+    i = cards_db.add_card(cards.Card("parked"))
+    j = cards_db.add_card(cards.Card("low one"))
+    cards_db._db.update(i, {"later": True, "priority": "high"})
+    cards_db._db.update(j, {"later": False, "priority": "low"})
+    assert cards_db.get_card(i).priority == "later"
+    assert cards_db.get_card(j).priority is None
+    cards_db.sooner(i)
+    assert cards_db.get_card(i).priority is None
 
 
 def test_add_normal_priority_stores_none(cards_db):
@@ -306,14 +395,14 @@ def test_bad_priority_is_rejected(cards_db):
 
 
 def test_list_sorts_by_priority_with_column(cards_db):
-    cards_db.add_card(cards.Card("low one", priority="low"))
+    cards_db.add_card(cards.Card("later one", priority="later"))
     cards_db.add_card(cards.Card("normal one"))
     cards_db.add_card(cards.Card("high one", priority="high"))
-    out = cards_cli("list")
+    out = cards_cli("list -a")
     assert "priority" in out
     lines = [line for line in out.splitlines() if " one" in line]
     assert [line.split()[0] for line in lines] == ["3", "2", "1"]
-    assert "high" in lines[0] and "low" in lines[2]
+    assert "high" in lines[0] and "later" in lines[2]
 
 
 def test_list_hides_priority_column_when_all_normal(cards_db):

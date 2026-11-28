@@ -71,13 +71,12 @@ class FakeCardsAPI:
             "owner": {"id": 1, "email": owner, "name": MEMBERS[owner]} if owner else None,
             "state": card["state"],
             "details": card.get("details", ""),
-            "later": card.get("later", False),
             "priority": card.get("priority", "normal"),
             "project": card.get("project", "General"),
         }
 
     def _filtered(self, params):
-        ranks = {"high": 0, "normal": 1, "low": 2}
+        ranks = {"high": 0, "normal": 1, "later": 2}
         numbers = sorted(self.cards, key=lambda n: (ranks[self.cards[n].get("priority", "normal")], n))
         if params.get("project") != "all":
             project, error = self._project(params.get("project", ""))
@@ -95,6 +94,13 @@ class FakeCardsAPI:
         state = params.get("state", "all")
         if state != "all":
             numbers = [n for n in numbers if self.cards[n]["state"] == state]
+        for word in params.get("search", "").lower().split():
+            numbers = [
+                n
+                for n in numbers
+                if word in (self.cards[n]["summary"] + "\n" + (self.cards[n].get("details") or "")).lower()
+                or word == str(n)
+            ]
         return numbers, None
 
     def request(self, method, path="", params=None, body=None, resource="cards"):
@@ -155,7 +161,6 @@ class FakeCardsAPI:
                 "owner": owner,
                 "state": body.get("state", "todo"),
                 "details": body.get("details", ""),
-                "later": body.get("later", False),
                 "priority": body.get("priority", "normal"),
             }
             return 201, self._data(self.last_number)
@@ -194,7 +199,7 @@ class FakeCardsAPI:
                 if error:
                     return 400, error
                 body = {**body, "owner": owner}
-            if body.get("priority", "normal") not in ("high", "normal", "low"):
+            if body.get("priority", "normal") not in ("high", "normal", "later"):
                 return 400, {"priority": [f"\"{body['priority']}\" is not a valid choice."]}
             if "project" in body:
                 project, error = self._project(body["project"])

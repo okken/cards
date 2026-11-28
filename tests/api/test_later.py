@@ -1,6 +1,6 @@
 """
 Test Cases
-* a new card is on the Sooner list (later is None) unless added as later
+* a new card is on the Sooner list unless added with priority later
 * `later` and `sooner` move a card without touching its other fields
 * moving an invalid id
 """
@@ -10,11 +10,11 @@ from cards import Card, InvalidCardId
 
 def test_new_card_is_sooner(cards_db):
     i = cards_db.add_card(Card("foo"))
-    assert cards_db.get_card(i).later is None
+    assert cards_db.get_card(i).later is False
 
 
 def test_add_later(cards_db):
-    i = cards_db.add_card(Card("foo", later=True))
+    i = cards_db.add_card(Card("foo", priority="later"))
     assert cards_db.get_card(i).later is True
 
 
@@ -22,7 +22,7 @@ def test_add_later(cards_db):
 def test_later_and_sooner_keep_state(cards_db, state):
     i = cards_db.add_card(Card("foo", owner="Brian", state=state, details="notes"))
     cards_db.later(i)
-    assert cards_db.get_card(i) == Card("foo", "Brian", state, "notes", later=True)
+    assert cards_db.get_card(i) == Card("foo", "Brian", state, "notes", priority="later")
     cards_db.sooner(i)
     assert cards_db.get_card(i) == Card("foo", "Brian", state, "notes")
 

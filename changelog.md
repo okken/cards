@@ -47,6 +47,29 @@ TEMPLATE_END
 
 -->
 
+## [3.2.0] - 28-Nov-2026
+
+### Breaking Change
+
+- The "later" list is now just a "later" priority, replacing "low".
+  This change makes version 3.1.0 incompatible with the web version now.
+  Therefore, please upgrade to 3.2.0 when using the web version with the CLI.
+
+### Added
+
+- `cards search TEXT` finds cards with every word of TEXT in their summary or details (or by
+  id), in any state and on either list. With the web app it searches the current project, or
+  every project with `-p all`; it needs a web app version from 25-Nov-2026 or later.
+
+### Changed
+
+- `cards` on its own takes the same options as `cards list`, so `cards -p billing` or
+  `cards --later` work. Options put before another command (`cards -p billing add ...`) are an error instead of being ignored.
+- `cards list` leaves out the owner column when none of the listed cards has an owner.
+- The Later list is now a priority: cards are `high`, `normal` or `later`, and `later` cards are
+  the Later list. `--later` is short for `-P later` everywhere: on `add`, on `update` (new), and on `list`, which also takes `-P` to show just the cards with one priority. `cards later ID` and `cards sooner ID` set the priority to later and normal. The `low` priority is gone; local cards that were low are now normal, and local cards on the Later list keep their place.
+  With the web app, this needs a web app version from 28-Nov-2026 or later, which no longer accepts the `later` field or `low` from older versions of `cards`.
+
 ## [3.1.0] - 25-Nov-2026
 
 ### Highlights

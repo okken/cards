@@ -116,7 +116,6 @@ class RemoteCardsDB:
             owner=owner["name"] if owner else "",
             state=data["state"],
             details=data.get("details") or None,
-            later=data.get("later") or None,
             priority=None if data.get("priority", "normal") == "normal" else data["priority"],
             id=data["id"],
             project=data.get("project"),
@@ -133,8 +132,6 @@ class RemoteCardsDB:
             body["owner"] = card.owner
         if card.details:
             body["details"] = card.details
-        if card.later:
-            body["later"] = True
         if card.priority:
             body["priority"] = card.priority
         project = card.project or (self._project if self._project != "all" else None)
@@ -150,7 +147,7 @@ class RemoteCardsDB:
         self._check(status, payload, card_id)
         return self._to_card(payload)
 
-    def list_cards(self, owner=None, state=None):
+    def list_cards(self, owner=None, state=None, search=None):
         """Return a list of cards, following pagination."""
         params = {}
         if self._project:
@@ -159,6 +156,8 @@ class RemoteCardsDB:
             params["owner"] = owner
         if state is not None:
             params["state"] = state
+        if search:
+            params["search"] = search
         status, payload = self._request("GET", params=params)
         self._check(status, payload, owner=owner or "")
         self.listed_project = payload.get("project")
@@ -200,12 +199,12 @@ class RemoteCardsDB:
         self._check(status, payload, card_id)
 
     def later(self, card_id: int):
-        """Move a card to the Later list."""
-        self.update_card(card_id, Card(state=None, later=True))
+        """Move a card to the Later list (priority later)."""
+        self.update_card(card_id, Card(state=None, priority="later"))
 
     def sooner(self, card_id: int):
-        """Move a card back to the Sooner list."""
-        self.update_card(card_id, Card(state=None, later=False))
+        """Move a card back to the Sooner list (priority normal)."""
+        self.update_card(card_id, Card(state=None, priority="normal"))
 
     def delete_card(self, card_id: int) -> None:
         """Remove a card from db with given card_id."""

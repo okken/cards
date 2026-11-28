@@ -39,6 +39,12 @@ def test_list_by_flag_and_env(two_projects, monkeypatch):
     assert "general card" in run("list -p general")[1]
 
 
+def test_cards_with_project_flag_lists_that_project(two_projects):
+    """`cards -p NAME` works like `cards list -p NAME`."""
+    out = run("-p website")[1]
+    assert "Project: Website" in out and "web card" in out and "general card" not in out
+
+
 def test_list_all_projects_has_project_column(two_projects):
     out = run("list -p all")[1]
     assert "Project:" not in out

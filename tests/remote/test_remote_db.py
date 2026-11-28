@@ -114,10 +114,10 @@ def test_path(remote_db):
 
 
 def test_later_round_trip(remote_db):
-    i = remote_db.add_card(Card("parked", later=True))
+    i = remote_db.add_card(Card("parked", priority="later"))
     assert remote_db.get_card(i).later is True
     remote_db.sooner(i)
-    assert remote_db.get_card(i).later is None
+    assert remote_db.get_card(i).later is False
 
 
 def test_priority_round_trip(remote_db):
@@ -128,10 +128,10 @@ def test_priority_round_trip(remote_db):
 
 
 def test_list_sorted_by_priority(remote_db):
-    remote_db.add_card(Card("low", priority="low"))
+    remote_db.add_card(Card("later", priority="later"))
     remote_db.add_card(Card("normal"))
     remote_db.add_card(Card("high", priority="high"))
-    assert [c.summary for c in remote_db.list_cards()] == ["high", "normal", "low"]
+    assert [c.summary for c in remote_db.list_cards()] == ["high", "normal", "later"]
 
 
 def test_bad_priority_error(remote_db):

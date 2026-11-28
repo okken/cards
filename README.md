@@ -82,7 +82,8 @@ Done cards are hidden unless you ask for them:
 
     * has details: cards details ID
 
-Cards you're not getting to soon can be parked on the Later list.
+Cards you're not getting to soon can be parked on the Later list, by giving them the `later`
+priority (`-P later`, or `--later` for short).
 `cards` and `cards list` show the Sooner list, and mention how many cards are waiting:
 
     $ cards add rewrite the docs --later
@@ -98,27 +99,50 @@ Cards you're not getting to soon can be parked on the Later list.
 
     $ cards list --later
 
-      ID   state   owner   summary
-     ───────────────────────────────────────
-      3    todo            rewrite the docs
+      ID   state   summary
+     ───────────────────────────────
+      3    todo    rewrite the docs
 
-    $ cards sooner 3      # move it back; `cards later ID` parks a card
+    $ cards sooner 3      # move it back (-P normal); `cards later ID` parks one (-P later)
     $ cards list --all    # both lists, with a "list" column
 
-Cards can be high, normal (the default) or low priority. High cards are listed first and low ones
-last, with a "priority" column when any card isn't normal:
+`cards` on its own takes the same options as `cards list`, so `cards --later` and `cards -s all`
+work too. The owner column is left out when none of the listed cards has an owner.
+
+To find a card, search for words in its summary or details. A search looks through every
+state and both lists:
+
+    $ cards search login page
+
+Cards can be high, normal (the default) or later priority. High cards are listed first, with a
+"priority" column when any listed card is high, and later cards are the Later list. `-P` on
+`cards list` shows just the cards with that priority:
 
     $ cards add fix the login page -P high
-    $ cards update 3 --priority low
+    $ cards update 3 --priority later   # same as: cards later 3
+    $ cards list -P high
 
     $ cards --help
 
-     Usage: cards [OPTIONS] COMMAND [ARGS]...
+     Usage: cards [OPTIONS] [COMMAND] [ARGS]...
 
      Cards is a small command line task tracking application.
 
+     On its own, `cards` lists cards, and takes the same options as
+     `cards list`.
+
     ╭─ Options ────────────────────────────────────────────────────────╮
-    │ --help          Show this message and exit.                      │
+    │ --owner    -o      TEXT                                          │
+    │ --state    -s      TEXT  open (everything but done), all, todo,  │
+    │                          in prog, paused or done.                │
+    │                          [default: open]                         │
+    │ --later    -l            Show the Later list (same as -P later). │
+    │ --all      -a            Show both the Sooner and Later lists.   │
+    │ --project  -p      TEXT  A project's name, or all (web app       │
+    │                          only). Defaults to CARDS_PROJECT.       │
+    │ --priority -P      TEXT  Only cards with this priority: high,    │
+    │                          normal or later (the Later list).       │
+    │ --help                   Show this message and exit.             │
     ╰──────────────────────────────────────────────────────────────────╯
     ╭─ Commands ───────────────────────────────────────────────────────╮
     │ add       Add a card to db.                                      │
@@ -128,12 +152,14 @@ last, with a "priority" column when any card isn't normal:
     │ delete    Remove card in db with given id (asks first).          │
     │ details   Show a card's details (or edit them with --edit).      │
     │ finish    Set a card state to 'done'.                            │
-    │ later     Move a card to the Later list.                         │
+    │ later     Move a card to the Later list (-P later).              │
     │ list      List open cards (use -s all to include done ones) on   │
     │           the Sooner list (or --later, or --all).                │
     │ pause     Set a card state to 'paused'.                          │
     │ projects  List the team's projects, or add one (web app only).   │
-    │ sooner    Move a card back to the Sooner list.                   │
+    │ search    Find cards with every word of TEXT in their summary    │
+    │           or details, in any state, on either list.              │
+    │ sooner    Move a card back to the Sooner list (-P normal).       │
     │ start     Set a card state to 'in prog'.                         │
     │ update    Modify a card in db with given id with new info.       │
     │ version   Return version of cards application                    │
@@ -177,6 +203,7 @@ Listing and adding use the team's default project, unless you pick one with
 
     $ export CARDS_PROJECT=website     # e.g. per code repo, with direnv
     $ cards                            # the website project's open cards
+    $ cards -p docs                    # the docs project's open cards
     $ cards add -p docs fix the typos  # add to another project
     $ cards list -p all                # every project, with a project column
     $ cards update 42 -p docs          # move a card to another project

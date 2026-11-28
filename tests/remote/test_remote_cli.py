@@ -127,14 +127,14 @@ def test_details_show_and_edit(remote_env, monkeypatch):
 def test_later_and_sooner(remote_env):
     run("add soon")
     run("add someday --later")
-    assert remote_env.cards[2]["later"] is True
+    assert remote_env.cards[2]["priority"] == "later"
     code, out = run("list")
     assert "soon" in out and "someday" not in out
     assert "1 more on the Later list" in out
     run("later 1")
-    assert remote_env.cards[1]["later"] is True
+    assert remote_env.cards[1]["priority"] == "later"
     run("sooner 2")
-    assert remote_env.cards[2]["later"] is False
+    assert remote_env.cards[2]["priority"] == "normal"
     assert "someday" in run("list")[1]
 
 
@@ -195,3 +195,14 @@ def test_blank_comment(remote_env):
     code, out = run('comment 1 " "')
     assert code == 1
     assert "A comment needs some text." in out
+
+
+def test_search(remote_env):
+    run("add fix the login page")
+    run("add old login work")
+    run("finish 2")
+    run("add unrelated")
+    code, out = run("search login")
+    assert code == 0
+    assert "fix the login page" in out and "old login work" in out and "unrelated" not in out
+    assert remote_env.requests[-1][2]["search"] == "login"
