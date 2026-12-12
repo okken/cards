@@ -47,6 +47,20 @@ TEMPLATE_END
 
 -->
 
+## [3.3.0] - 12-Dec-2026
+
+### Added
+
+- `cards update N --state STATE` sets a card's state: todo, in prog, parked or done.
+
+### Changed
+
+- The "paused" state is now "parked". `cards pause N` is now `cards park N`.
+  `cards pause`, `cards block`, `-s paused` and `-s blocked` still work, and existing "paused"
+  and "blocked" cards in a local database read as "parked".
+  With the web app, this needs a web app version from 12-Dec-2026 or later, which has the
+  `park` action and returns "parked" for those cards.
+
 ## [3.2.1] - 28-Nov-2026
 
 ### Changed

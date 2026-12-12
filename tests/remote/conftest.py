@@ -188,8 +188,8 @@ class FakeCardsAPI:
         number = int(number_str)
         if number not in self.cards:
             return 404, {"detail": "Not found."}
-        if action in ("start", "pause", "finish") and method == "POST":
-            self.cards[number]["state"] = {"start": "in prog", "pause": "paused", "finish": "done"}[action]
+        if action in ("start", "park", "finish") and method == "POST":
+            self.cards[number]["state"] = {"start": "in prog", "park": "parked", "finish": "done"}[action]
             return 200, self._data(number)
         if method == "GET":
             return 200, self._data(number)

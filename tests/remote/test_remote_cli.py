@@ -107,10 +107,18 @@ def test_needs_team_and_key(remote_env, monkeypatch, missing):
     assert "CARDS_TEAM and CARDS_API_KEY" in out
 
 
-def test_pause(remote_env):
+def test_update_state(remote_env):
     run("add work")
-    run("pause 1")
-    assert remote_env.cards[1]["state"] == "paused"
+    run("park 1")
+    run("update 1 --state=todo")
+    assert remote_env.cards[1]["state"] == "todo"
+
+
+@pytest.mark.parametrize("command", ["park", "pause", "block"])
+def test_park(remote_env, command):
+    run("add work")
+    run(f"{command} 1")
+    assert remote_env.cards[1]["state"] == "parked"
 
 
 def test_details_show_and_edit(remote_env, monkeypatch):

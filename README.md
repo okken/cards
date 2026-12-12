@@ -57,13 +57,13 @@ Done cards are hidden unless you ask for them:
       1    done    Brian   a todo
       2    todo    Brian   another task
 
-    $ cards pause 2
+    $ cards park 2
     $ cards details 2 --edit    # or add a card with details: cards add -d ...
     $ cards
 
       ID   state     owner   summary
      ─────────────────────────────────────────
-      2    paused    Brian   another task *
+      2    parked    Brian   another task *
 
     * has details: cards details ID
 
@@ -78,11 +78,11 @@ Done cards are hidden unless you ask for them:
 
       ID   state     owner   summary
      ─────────────────────────────────────────
-      2    paused    Brian   another task *
+      2    parked    Brian   another task *
 
     * has details: cards details ID
 
-Cards you're not getting to soon can be parked on the Later list, by giving them the `later`
+Cards you're not getting to soon can go on the Later list, by giving them the `later`
 priority (`-P later`, or `--later` for short).
 `cards` and `cards list` show the Sooner list, and mention how many cards are waiting:
 
@@ -91,7 +91,7 @@ priority (`-P later`, or `--later` for short).
 
       ID   state     owner   summary
      ─────────────────────────────────────────
-      2    paused    Brian   another task *
+      2    parked    Brian   another task *
 
     * has details: cards details ID
 
@@ -103,7 +103,7 @@ priority (`-P later`, or `--later` for short).
      ───────────────────────────────
       3    todo    rewrite the docs
 
-    $ cards sooner 3      # move it back (-P normal); `cards later ID` parks one (-P later)
+    $ cards sooner 3      # move it back (-P normal); `cards later ID` moves one there (-P later)
     $ cards list --all    # both lists, with a "list" column
 
 `cards` on its own takes the same options as `cards list`, so `cards --later` and `cards -s all`
@@ -134,7 +134,7 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     ╭─ Options ────────────────────────────────────────────────────────╮
     │ --owner    -o      TEXT                                          │
     │ --state    -s      TEXT  open (everything but done), all, todo,  │
-    │                          in prog, paused or done.                │
+    │                          in prog, parked or done.                │
     │                          [default: open]                         │
     │ --later    -l            Show the Later list (same as -P later). │
     │ --all      -a            Show both the Sooner and Later lists.   │
@@ -155,7 +155,7 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     │ later     Move a card to the Later list (-P later).              │
     │ list      List open cards (use -s all to include done ones) on   │
     │           the Sooner list (or --later, or --all).                │
-    │ pause     Set a card state to 'paused'.                          │
+    │ park      Set a card state to 'parked'.                          │
     │ projects  List the team's projects, or add one (web app only).   │
     │ search    Find cards with every word of TEXT in their summary    │
     │           or details, in any state, on either list.              │

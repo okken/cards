@@ -94,6 +94,26 @@ def test_update(cards_db):
     assert actual == expected
 
 
+@pytest.mark.parametrize("state", ["todo", "in prog", "parked", "done"])
+def test_update_state(cards_db, state):
+    i = cards_db.add_card(cards.Card("foo", state="parked" if state == "todo" else "todo"))
+    cards_cli(f"update {i} --state '{state}'")
+    assert cards_db.get_card(i).state == state
+
+
+def test_update_state_old_name(cards_db):
+    i = cards_db.add_card(cards.Card("foo"))
+    cards_cli(f"update {i} --state=paused")
+    assert cards_db.get_card(i).state == "parked"
+
+
+def test_update_state_invalid(cards_db):
+    i = cards_db.add_card(cards.Card("foo"))
+    out = cards_cli(f"update {i} --state=bogus")
+    assert "Error: --state must be" in out
+    assert cards_db.get_card(i).state == "todo"
+
+
 expected_output = """\
 
   ID   state   summary    
@@ -177,6 +197,7 @@ def test_search_no_match(cards_db):
         "delete 25",
         "start 25",
         "finish 25",
+        "park 25",
         "pause 25",
         "block 25",
         "sooner 25",
@@ -194,23 +215,25 @@ def test_missing_summary(cards_db):
     assert "Missing argument 'SUMMARY...'" in err
 
 
-@pytest.mark.parametrize("command", ["pause", "block"])
-def test_pause(cards_db, command):
+@pytest.mark.parametrize("command", ["park", "pause", "block"])
+def test_park(cards_db, command):
     i = cards_db.add_card(cards.Card("some task"))
     cards_cli(f"{command} {i}")
-    assert cards_db.get_card(i).state == "paused"
+    assert cards_db.get_card(i).state == "parked"
 
 
-def test_old_blocked_cards_read_as_paused(cards_db):
-    i = cards_db.add_card(cards.Card("stuck", state="blocked"))
-    assert cards_db.get_card(i).state == "paused"
-    assert cards_db.list_cards(state="paused")[0].id == i
-    assert "paused" in cards_cli("list -s blocked")
+@pytest.mark.parametrize("old_state", ["blocked", "paused"])
+def test_old_states_read_as_parked(cards_db, old_state):
+    i = cards_db.add_card(cards.Card("stuck", state=old_state))
+    assert cards_db.get_card(i).state == "parked"
+    assert cards_db.list_cards(state="parked")[0].id == i
+    assert cards_db.list_cards(state=old_state)[0].id == i
+    assert "parked" in cards_cli(f"list -s {old_state}")
 
 
-def test_help_hides_block(cards_db):
+def test_help_hides_old_names(cards_db):
     out = cards_cli("--help")
-    assert "pause" in out and "block" not in out
+    assert "park" in out and "pause" not in out and "block" not in out
 
 
 def test_list_marks_cards_with_details(cards_db):

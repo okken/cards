@@ -103,7 +103,7 @@ STATE_OPTION = typer.Option(
     "open",
     "-s",
     "--state",
-    help="open (everything but done), all, todo, in prog, paused or done.",
+    help="open (everything but done), all, todo, in prog, parked or done.",
 )
 LATER_OPTION = typer.Option(False, "-l", "--later", help="Show the Later list (same as -P later).")
 LIST_PRIORITY_OPTION = typer.Option(
@@ -213,9 +213,15 @@ def update(
     ),
     priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
     later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
+    state: Optional[str] = typer.Option(None, "--state", help="todo, in prog, parked or done."),
 ):
     """Modify a card in db with given id with new info."""
     summary_str = " ".join(summary) if summary else None
+    if state is not None:
+        state = cards.api.OLD_STATES.get(state, state)
+        if state not in cards.STATES:
+            print(f"Error: --state must be todo, in prog, parked or done, not {state!r}.")
+            raise typer.Exit(1)
     priority_str = priority_value(priority, later)
     with cards_db(project) as db:
         try:
@@ -226,7 +232,7 @@ def update(
                     cards.Card(
                         summary_str,
                         owner,
-                        state=None,
+                        state=state,
                         project=project,
                         priority=priority_str,
                     ),
@@ -247,17 +253,18 @@ def start(card_id: int):
 
 
 @app.command()
-def pause(card_id: int):
-    """Set a card state to 'paused'."""
+def park(card_id: int):
+    """Set a card state to 'parked'."""
     with cards_db() as db:
         try:
-            db.pause(card_id)
+            db.park(card_id)
         except cards.InvalidCardId:
             print(f"Error: Invalid card id {card_id}")
 
 
-# The old name for pause, before 3.1. Hidden, so it doesn't clutter --help.
-app.command("block", hidden=True)(pause)
+# Old names for park: block before 3.1, pause before 3.3. Hidden, so they don't clutter --help.
+app.command("block", hidden=True)(park)
+app.command("pause", hidden=True)(park)
 
 
 @app.command()

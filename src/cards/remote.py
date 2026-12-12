@@ -211,10 +211,12 @@ class RemoteCardsDB:
         status, payload = self._request("POST", f"{card_id}/start/")
         self._check(status, payload, card_id)
 
-    def pause(self, card_id: int):
-        """Set a card state to 'paused'."""
-        status, payload = self._request("POST", f"{card_id}/pause/")
+    def park(self, card_id: int):
+        """Set a card state to 'parked'."""
+        status, payload = self._request("POST", f"{card_id}/park/")
         self._check(status, payload, card_id)
+
+    pause = park  # the old name, before 3.3
 
     def finish(self, card_id: int):
         """Set a card state to 'done'."""

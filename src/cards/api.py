@@ -11,6 +11,7 @@ from .db import DB
 __all__ = [
     "Card",
     "PRIORITIES",
+    "STATES",
     "CardsDB",
     "CardsException",
     "MissingSummary",
@@ -20,8 +21,9 @@ __all__ = [
 
 # In sort order: high cards are listed first. Later cards are the Later list; the others are the Sooner list.
 PRIORITIES = ("high", "normal", "later")
-# "paused" was called "blocked" before 3.1; local databases may still have it.
-OLD_STATES = {"blocked": "paused"}
+STATES = ("todo", "in prog", "parked", "done")
+# "parked" was called "blocked" before 3.1, and "paused" before 3.3; local databases may still have them.
+OLD_STATES = {"blocked": "parked", "paused": "parked"}
 
 
 @dataclass
@@ -133,9 +135,11 @@ class CardsDB:
         """Set a card state to 'in prog'."""
         self.update_card(card_id, Card(state="in prog"))
 
-    def pause(self, card_id: int):
-        """Set a card state to 'paused'."""
-        self.update_card(card_id, Card(state="paused"))
+    def park(self, card_id: int):
+        """Set a card state to 'parked'."""
+        self.update_card(card_id, Card(state="parked"))
+
+    pause = park  # the old name, before 3.3
 
     def finish(self, card_id: int):
         """Set a card state to 'done'."""
