@@ -63,7 +63,7 @@ def test_add_with_owner(cards_db):
     assert all_cards[0] == expected
 
 
-def test_delete_asks_first(cards_db):
+def test_delete_asks_first(cards_db, interactive):
     i = cards_db.add_card(cards.Card("foo"))
     result = runner.invoke(app, ["delete", str(i)], input="y\n")
     assert f"Delete card {i}: foo? [y/N]" in result.stdout
@@ -71,7 +71,7 @@ def test_delete_asks_first(cards_db):
 
 
 @pytest.mark.parametrize("answer", ["n\n", "\n"])
-def test_delete_keeps_card_unless_yes(cards_db, answer):
+def test_delete_keeps_card_unless_yes(cards_db, interactive, answer):
     i = cards_db.add_card(cards.Card("foo"))
     result = runner.invoke(app, ["delete", str(i)], input=answer)
     assert "Not deleted." in result.stdout
@@ -260,14 +260,14 @@ def test_details_show_empty(cards_db):
     assert cards_cli(f"details {i}") == f"{i}: plain\n\n(no details)"
 
 
-def test_details_edit(cards_db, monkeypatch):
+def test_details_edit(cards_db, interactive, monkeypatch):
     i = cards_db.add_card(cards.Card("noted", details="old"))
     monkeypatch.setattr("typer.edit", lambda text: text.replace("old", "new") + "\n")
     cards_cli(f"details {i} --edit")
     assert cards_db.get_card(i).details == "new"
 
 
-def test_details_edit_unchanged(cards_db, monkeypatch):
+def test_details_edit_unchanged(cards_db, interactive, monkeypatch):
     i = cards_db.add_card(cards.Card("noted", details="old"))
     monkeypatch.setattr("typer.edit", lambda text: None)
     assert cards_cli(f"details {i} --edit") == "No changes."
@@ -335,13 +335,13 @@ def test_later_note_counts_open_cards_only(cards_db):
     assert "1 more on the Later list" in cards_cli("list")
 
 
-def test_add_with_details(cards_db, monkeypatch):
+def test_add_with_details(cards_db, interactive, monkeypatch):
     monkeypatch.setattr("typer.edit", lambda text: "some notes\n")
     cards_cli("add noted -d")
     assert cards_db.list_cards()[0].details == "some notes"
 
 
-def test_add_with_details_editor_closed(cards_db, monkeypatch):
+def test_add_with_details_editor_closed(cards_db, interactive, monkeypatch):
     monkeypatch.setattr("typer.edit", lambda text: None)
     cards_cli("add plain --details")
     card = cards_db.list_cards()[0]

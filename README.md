@@ -150,7 +150,8 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     │ config    List the path to the Cards db.                         │
     │ count     Return number of cards in db.                          │
     │ delete    Remove card in db with given id (asks first).          │
-    │ details   Show a card's details (or edit them with --edit).      │
+    │ details   Show a card's details (or change them with --set,      │
+    │           --set-file, --append or --edit).                       │
     │ finish    Set a card state to 'done'.                            │
     │ later     Move a card to the Later list (-P later).              │
     │ list      List open cards (use -s all to include done ones) on   │
@@ -185,6 +186,9 @@ name. If an owner doesn't match anyone on the team, cards asks who you meant:
     $ cards add fix the docs -o brain
     'brain' isn't a team member. Did you mean Brian Okken? [y/N]: y
 
+It only asks at a terminal. From a script, it lists the team members it thinks you
+meant and exits with code 6 (see below).
+
 ### Comments
 
 With the web app, cards can have comments, shown on the card's page and by `cards details`:
@@ -212,6 +216,59 @@ Listing and adding use the team's default project, unless you pick one with
 
 Projects are managed on the web app's Projects page too. They don't exist for
 local-file cards.
+
+Using cards from scripts and agents
+-----------------------------------
+
+Coding agents and scripts can use cards too. Three things make that safe:
+
+**JSON output.** Every command takes `--json`, or set `CARDS_JSON=1` to turn it on for
+every command. Commands that change a card print the card as it is afterward, so an agent
+can learn the number of the card it just added:
+
+    $ cards add fix the login page --json
+    {"card": {"id": 12, "summary": "fix the login page", "state": "todo", "owner": null,
+     "priority": "normal", "list": "sooner", "project": null, "details": null}}
+
+    $ cards add fix the login page --json | jq .card.id
+    12
+
+Listing and searching print `{"project": ..., "cards": [...], "later_count": ...}`, where
+`later_count` counts the matching cards on the Later list that aren't shown. `details`
+adds the card's `comments`. `count`, `config`, `projects` and `version` print what you'd
+expect. The card's fields stay the same from 3.4.0 on: new ones may be added, but none
+renamed or removed.
+
+**Exit codes.** Every failure exits non-zero. With `--json`, the error goes to stderr as
+JSON and stdout stays empty:
+
+    $ cards start 99 --json
+    {"error": {"code": "card_not_found", "message": "Invalid card id 99", "card_id": 99}}
+    $ echo $?
+    3
+
+| Exit | code              | When                                                  |
+|------|-------------------|-------------------------------------------------------|
+| 0    |                   | It worked                                             |
+| 1    | `error`           | Anything else, like a field the web app refused       |
+| 2    | `usage`           | Bad options or arguments                              |
+| 3    | `card_not_found`  | No card with that number                              |
+| 4    | `not_allowed`     | API key rejected, or team not found                   |
+| 5    | `unreachable`     | The web app couldn't be reached                       |
+| 6    | `owner_not_found` | Owner didn't match exactly one team member; the error lists `suggestions` |
+
+**No prompts unless someone is there.** cards only asks a question, or opens your
+`$EDITOR`, when stdin and stdout are both terminals and `--json` isn't set. Otherwise
+`delete` needs `-y`, and an owner that doesn't match fails with exit code 6. To write
+details without an editor:
+
+    $ cards add fix the login page --details-text "The button does nothing on Safari."
+    $ cards add fix the login page --details-file notes.md   # or - for stdin
+    $ cards details 12 --set "new details"                   # or --set-file PATH, or -
+    $ cards details 12 --append "Tried clearing the cache; no luck."
+
+`--append` adds a blank line and the text, which is handy for local cards, which have no
+comments.
 
 Learning pytest with cards
 --------------------------
