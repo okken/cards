@@ -12,6 +12,7 @@ from enum import Enum
 from typing import List, Optional
 
 import cards
+from cards import agent_guide
 from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
 
@@ -483,6 +484,45 @@ def projects_add(name: List[str], json_out: bool = JSON_OPTION):
         db.add_project(" ".join(name))
         if OUTPUT.json:
             emit({"project": {"name": " ".join(name)}})
+
+
+@app.command("agent-guide")
+def agent_guide_cmd(
+    write: Optional[pathlib.Path] = typer.Option(
+        None,
+        "-w",
+        "--write",
+        help="Put the guide in this file, such as AGENTS.md or CLAUDE.md, instead of printing it. "
+        "An earlier guide in the file is replaced; otherwise it's added at the end.",
+    ),
+    agent: Optional[str] = typer.Option(
+        None, "--agent", help="The owner name cards are handed back to the agent as, if it has one."
+    ),
+    developer: str = typer.Option(
+        "me", "--developer", help="Who the agent hands cards to. Defaults to me, the API key's owner."
+    ),
+    json_out: bool = JSON_OPTION,
+):
+    """Print a section for AGENTS.md that teaches coding agents to use cards."""
+    use_json(json_out)
+    text = agent_guide.guide_text(agent=agent, developer=developer)
+    if write is None:
+        if OUTPUT.json:
+            emit({"guide": text})
+        else:
+            print(text, end="")
+        return
+    try:
+        action = agent_guide.write_guide(write, text)
+    except agent_guide.BrokenSection as exc:
+        fail("error", str(exc))
+    except OSError as exc:
+        fail("error", f"Can't write {write}: {exc.strerror}")
+    if OUTPUT.json:
+        emit({"path": str(write), "action": action})
+    else:
+        done = {"created": "Created", "replaced": "Updated the cards section in", "appended": "Added the cards section to"}
+        print(f"{done[action]} {write}.")
 
 
 @app.command()
