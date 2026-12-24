@@ -61,6 +61,9 @@ TEMPLATE_END
   as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
 - `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+- `cards mcp` runs an MCP server, so agents can use cards as tools: list, search, details,
+  add, update, start, park, finish, comment and projects. No new dependencies. See "Using
+  cards as an MCP server" in the README.
 
 ### Changed
 

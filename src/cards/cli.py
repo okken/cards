@@ -509,6 +509,14 @@ def count(json_out: bool = JSON_OPTION):
             print(db.count())
 
 
+@app.command()
+def mcp():
+    """Run an MCP server on stdin and stdout, for agents that use tools instead of the CLI."""
+    from cards.mcp_server import MCPServer
+
+    MCPServer().serve()
+
+
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
@@ -551,21 +559,34 @@ def get_path():
     return db_path
 
 
-def open_db(project=None):
-    """The web app's API if CARDS_URL is set, otherwise the local database.
+class ConfigError(cards.CardsException):
+    """The environment doesn't say which database to use, or asks for something it can't do."""
+
+
+def db_from_env(project=None):
+    """The web app's API if CARDS_URL is set, otherwise the local database. The MCP server uses it too.
 
     `project` (from -p) overrides CARDS_PROJECT; projects only exist in the web app.
+    Raises ConfigError if the environment is incomplete.
     """
     url = os.getenv("CARDS_URL", "")
     if not url:
         if project:
-            fail("error", "projects need the web app (set CARDS_URL).")
+            raise ConfigError("projects need the web app (set CARDS_URL).")
         return cards.CardsDB(get_path())
     team = os.getenv("CARDS_TEAM", "")
     api_key = os.getenv("CARDS_API_KEY", "")
     if not (team and api_key):
-        fail("error", "CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
+        raise ConfigError("CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
     return RemoteCardsDB(url, team, api_key, project=project or os.getenv("CARDS_PROJECT") or None)
+
+
+def open_db(project=None):
+    """db_from_env, failing with an error message and exit code if the environment is incomplete."""
+    try:
+        return db_from_env(project)
+    except ConfigError as exc:
+        fail("error", str(exc))
 
 
 def local_time(iso: str) -> str:
