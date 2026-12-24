@@ -47,6 +47,30 @@ TEMPLATE_END
 
 -->
 
+## [3.5.0] - unreleased
+
+### Highlights
+
+- Handoff: an agent (or a person) hands a card to someone with a note, and it shows under
+  their `cards waiting` and the web app's Waiting on me. See "Handing cards between agents
+  and people" in the README. With the web app, this needs a web app version with handoff
+  and Waiting on me.
+
+### Added
+
+- `cards handoff N --to OWNER -m TEXT` (or `--message-file PATH`, `-` for stdin), with
+  `--todo` to hand it over as todo instead of parked.
+- `cards waiting [-o OWNER] [-p PROJECT]`: cards handed over and waiting on their owner
+  (you, by default, with the web app), in every project, on both lists.
+- `cards list --waiting` (`-w`), and `cards --waiting`.
+- `cards details N` shows the latest handoff above the comments.
+- Card JSON gains `waiting_on_owner` and `handoff`.
+
+### Changed
+
+- Starting or finishing a card, or giving it another owner, clears its handoff marker.
+  On a local file, `cards update N --state "in prog"` (or done) clears it too.
+
 ## [3.4.0] - unreleased
 
 ### Highlights

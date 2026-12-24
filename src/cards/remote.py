@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__
-from .api import Card, CardsException, InvalidCardId, MissingSummary
+from .api import HANDOFF_STATES, Card, CardsException, InvalidCardId, MissingNote, MissingSummary
 
 __all__ = [
     "RemoteCardsDB",
@@ -19,6 +19,13 @@ __all__ = [
 
 
 USER_AGENT = f"cards/{__version__}"
+
+# Web app versions before handoff ignore ?waiting=true and have no handoff/ action, which would look like
+# "card not found". Their cards have no waiting_on_owner field, which is how the CLI tells.
+NO_HANDOFF = (
+    "This web app doesn't have handoff and Waiting on me yet, which cards {version} needs for this."
+    " Update the web app, or use an older cards."
+).format(version=__version__)
 
 
 class RemoteError(CardsException):
@@ -99,8 +106,11 @@ class RemoteCardsDB:
             )
         if status == 404:
             raise RemoteError(self._team_not_found(), code="not_allowed")
-        if status == 400 and isinstance(payload, dict) and isinstance(payload.get("owner"), dict):
-            owner_error = payload["owner"]
+        owner_field = next(
+            (k for k in ("owner", "to") if isinstance(payload, dict) and isinstance(payload.get(k), dict)), None
+        )
+        if status == 400 and owner_field:
+            owner_error = payload[owner_field]
             raise OwnerNotFound(
                 owner=owner,
                 message=owner_error.get("detail", "Owner not found."),
@@ -108,6 +118,8 @@ class RemoteCardsDB:
             )
         if status == 400 and isinstance(payload, dict) and "summary" in payload:
             raise MissingSummary
+        if status == 400 and isinstance(payload, dict) and "note" in payload:
+            raise MissingNote
         if status == 400 and isinstance(payload, dict) and "project" in payload:
             raise RemoteError(_message(payload["project"]))
         if status == 400 and isinstance(payload, dict) and "text" in payload:
@@ -116,6 +128,8 @@ class RemoteCardsDB:
             raise RemoteError(_message(payload["priority"]))
         if status == 400 and isinstance(payload, dict) and "name" in payload:
             raise RemoteError(_message(payload["name"]))
+        if status == 400 and isinstance(payload, dict) and "state" in payload:
+            raise RemoteError(_message(payload["state"]))
         raise RemoteError(f"Request failed ({status}): {payload}")
 
     def _team_not_found(self) -> str:
@@ -150,6 +164,8 @@ class RemoteCardsDB:
             priority=None if data.get("priority", "normal") == "normal" else data["priority"],
             id=data["id"],
             project=data.get("project"),
+            waiting_on_owner=data.get("waiting_on_owner"),  # None from a web app without handoff
+            handoff=data.get("handoff"),
         )
 
     # --- CardsDB interface ----------------------------------------------------------
@@ -178,8 +194,8 @@ class RemoteCardsDB:
         self._check(status, payload, card_id)
         return self._to_card(payload)
 
-    def list_cards(self, owner=None, state=None, search=None):
-        """Return a list of cards, following pagination."""
+    def list_cards(self, owner=None, state=None, search=None, waiting=False):
+        """Return a list of cards, following pagination. With waiting, only cards waiting on their owner."""
         params = {}
         if self._project:
             params["project"] = self._project
@@ -189,6 +205,8 @@ class RemoteCardsDB:
             params["state"] = state
         if search:
             params["search"] = search
+        if waiting:
+            params["waiting"] = "true"
         status, payload = self._request("GET", params=params)
         self._check(status, payload, owner=owner or "")
         self.listed_project = payload.get("project")
@@ -199,6 +217,10 @@ class RemoteCardsDB:
             status, payload = self._request("GET", params={**params, "page": page})
             self._check(status, payload)
             cards.extend(self._to_card(c) for c in payload["results"])
+        if waiting:
+            if any(card.waiting_on_owner is None for card in cards):
+                raise RemoteError(NO_HANDOFF)
+            cards = [card for card in cards if card.waiting_on_owner]
         return cards
 
     def count(self) -> int:
@@ -243,6 +265,22 @@ class RemoteCardsDB:
         """Remove a card from db with given card_id."""
         status, payload = self._request("DELETE", f"{card_id}/")
         self._check(status, payload, card_id)
+
+    def handoff(self, card_id: int, to: str, note: str, state: str = "parked") -> Card:
+        """Hand a card to `to` with a note (see CardsDB.handoff); the web app adds the note as a comment and an
+        Activity line. Returns the card."""
+        if not (note or "").strip():
+            raise MissingNote
+        if state not in HANDOFF_STATES:
+            raise ValueError(f"state must be one of {HANDOFF_STATES}, not {state!r}")
+        status, payload = self._request("GET", f"{card_id}/")
+        self._check(status, payload, card_id)
+        if "waiting_on_owner" not in payload:
+            raise RemoteError(NO_HANDOFF)
+        body = {"to": to, "note": note, "state": state}
+        status, payload = self._request("POST", f"{card_id}/handoff/", body=body)
+        self._check(status, payload, card_id, owner=to)
+        return self._to_card(payload)
 
     def add_comment(self, card_id: int, text: str) -> None:
         status, payload = self._request("POST", f"{card_id}/comments/", body={"text": text})
