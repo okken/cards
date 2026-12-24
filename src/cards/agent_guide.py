@@ -28,7 +28,8 @@ between you and the developer. They read it in the web app or on their phone; yo
 ### At the start of a session
 
 1. See what is waiting on you: `{waiting}`.
-   These are cards handed to you, with the developer's answer in the handoff note.
+   These are cards handed to you. The developer's answer is the handoff note, in
+   `.handoff.note` of each card.
 2. Read a card before acting on it: `cards details N --json`.
 3. Take a card back by starting it: `cards start N --json`. That clears its "waiting" mark.
 4. Then look at the rest of the open work: `cards list --json`.
