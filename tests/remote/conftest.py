@@ -26,6 +26,7 @@ class FakeCardsAPI:
         self.status_override = None
         self.requests = []
         self.projects = ["General"]  # the first is the default
+        self.has_dependencies = True  # False acts like a web app from before 21-Dec-2026
 
     def _project(self, text):
         """(project name, error) for a project name, "" for the default."""
@@ -62,9 +63,27 @@ class FakeCardsAPI:
         }
         return None, error
 
+    def _dependencies(self, numbers, number=None):
+        """(numbers, error) for depends_on, checked roughly like the web app (no circle check)."""
+        for n in numbers:
+            if n not in self.cards:
+                return None, {"depends_on": [f"There's no card {n}."]}
+            if n == number:
+                return None, {"depends_on": ["A card can't depend on itself."]}
+        return sorted(numbers), None
+
     def _data(self, number):
         card = self.cards[number]
         owner = card["owner"]
+        data = self._card_data(number, card, owner)
+        if self.has_dependencies:
+            depends_on = [n for n in card.get("depends_on", []) if n in self.cards]  # deleted cards are hidden
+            data["depends_on"] = depends_on
+            done = card["state"] == "done"
+            data["waiting_on"] = [] if done else [n for n in depends_on if self.cards[n]["state"] != "done"]
+        return data
+
+    def _card_data(self, number, card, owner):
         return {
             "id": number,
             "summary": card["summary"],
@@ -154,6 +173,9 @@ class FakeCardsAPI:
             project, error = self._project(body.get("project", ""))
             if error:
                 return 400, error
+            depends_on, error = self._dependencies(body.get("depends_on", []))
+            if error and self.has_dependencies:
+                return 400, error
             self.last_number += 1
             self.cards[self.last_number] = {
                 "project": project,
@@ -163,6 +185,8 @@ class FakeCardsAPI:
                 "details": body.get("details", ""),
                 "priority": body.get("priority", "normal"),
             }
+            if self.has_dependencies:
+                self.cards[self.last_number]["depends_on"] = depends_on
             return 201, self._data(self.last_number)
         if path.endswith("/comments/"):
             number = int(path.split("/")[0])
@@ -206,6 +230,14 @@ class FakeCardsAPI:
                 if error:
                     return 400, error
                 body = {**body, "project": project}
+            if "depends_on" in body:
+                if not self.has_dependencies:
+                    body = {k: v for k, v in body.items() if k != "depends_on"}
+                else:
+                    depends_on, error = self._dependencies(body["depends_on"], number)
+                    if error:
+                        return 400, error
+                    body = {**body, "depends_on": depends_on}
             self.cards[number].update(body)
             return 200, self._data(number)
         if method == "DELETE":
