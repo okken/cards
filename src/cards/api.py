@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
+from datetime import datetime, timezone
 
 from .db import DB
 
@@ -15,6 +16,7 @@ __all__ = [
     "CardsDB",
     "CardsException",
     "MissingSummary",
+    "MissingNote",
     "InvalidCardId",
 ]
 
@@ -22,6 +24,8 @@ __all__ = [
 # In sort order: high cards are listed first. Later cards are the Later list; the others are the Sooner list.
 PRIORITIES = ("high", "normal", "later")
 STATES = ("todo", "in prog", "parked", "done")
+# The states a card can be handed over in (see CardsDB.handoff).
+HANDOFF_STATES = ("parked", "todo")
 # "parked" was called "blocked" before 3.1, and "paused" before 3.3; local databases may still have them.
 OLD_STATES = {"blocked": "parked", "paused": "parked"}
 
@@ -36,6 +40,11 @@ class Card:
     id: int | None = field(default=None, compare=False)
     # The project's name (web app only); None means unchanged, or the default project for a new card
     project: str | None = field(default=None, compare=False)
+    # Set by a handoff: the owner was asked to act. Starting or finishing the card, or giving it another owner,
+    # clears it. None means unchanged (in update_card), or not known (a web app without handoff).
+    waiting_on_owner: bool | None = field(default=None, compare=False)
+    # The latest handoff: {"by": {"name": ..., "email": ...}, "at": ISO time, "note": ...}, or None.
+    handoff: dict | None = field(default=None, compare=False)
 
     @classmethod
     def from_dict(cls, d):
@@ -84,6 +93,10 @@ class InvalidCardId(CardsException):
     pass
 
 
+class MissingNote(CardsException):
+    """A handoff needs a note saying what the new owner is asked to do."""
+
+
 class CardsDB:
     def __init__(self, db_path):
         self._db_path = db_path
@@ -107,8 +120,9 @@ class CardsDB:
         else:
             raise InvalidCardId(card_id)
 
-    def list_cards(self, owner=None, state=None, search=None):
-        """Return a list of cards, optionally only those matching search text (see Card.matches)."""
+    def list_cards(self, owner=None, state=None, search=None, waiting=False):
+        """Return a list of cards, optionally only those matching search text (see Card.matches), or only those
+        waiting on their owner (handed over)."""
         state = OLD_STATES.get(state, state)
         return [
             card
@@ -116,6 +130,7 @@ class CardsDB:
             if (owner is None or card.owner == owner)
             and (state is None or card.state == state)
             and (not search or card.matches(search))
+            and (not waiting or card.waiting_on_owner)
         ]
 
     def count(self) -> int:
@@ -123,13 +138,54 @@ class CardsDB:
         return self._db.count()
 
     def update_card(self, card_id: int, card_mods: Card) -> None:
-        """Update a card with modifications."""
+        """Update a card with modifications.
+
+        Starting or finishing a card, or giving it another owner, clears its handoff marker (waiting_on_owner)."""
+        mods = card_mods.to_dict()
+        if mods["waiting_on_owner"] is None and self._clears_marker(card_id, card_mods):
+            mods["waiting_on_owner"] = False
         try:
-            self._db.update(card_id, card_mods.to_dict())
+            self._db.update(card_id, mods)
             if card_mods.priority is not None:
                 self._db.update(card_id, {"later": False})  # the pre-3.2 flag, see Card.from_dict
         except KeyError as exc:
             raise InvalidCardId(card_id) from exc
+
+    def _clears_marker(self, card_id: int, card_mods: Card) -> bool:
+        if card_mods.state in ("in prog", "done"):
+            return True
+        if card_mods.owner is None:
+            return False
+        item = self._db.read(card_id)
+        return item is not None and card_mods.owner != (item.get("owner") or "")
+
+    def handoff(self, card_id: int, to: str, note: str, state: str = "parked") -> Card:
+        """Hand a card to `to` with a note: they own it, it's parked (or todo), and it's marked as waiting on them.
+
+        Local cards have no comments, so the note is also added to the end of the details. The handoff is recorded
+        as made by the card's owner before it (local cards have no signed-in user). Returns the card."""
+        if not (note or "").strip():
+            raise MissingNote
+        if state not in HANDOFF_STATES:
+            raise ValueError(f"state must be one of {HANDOFF_STATES}, not {state!r}")
+        card = self.get_card(card_id)
+        now = datetime.now(timezone.utc)
+        line = f"Handoff to {to} ({now:%Y-%m-%d}): {note}"
+        self._db.update(
+            card_id,
+            {
+                "owner": to,
+                "state": state,
+                "waiting_on_owner": True,
+                "handoff": {
+                    "by": {"name": card.owner, "email": None} if card.owner else None,
+                    "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "note": note,
+                },
+                "details": f"{card.details}\n\n{line}" if card.details else line,
+            },
+        )
+        return self.get_card(card_id)
 
     def start(self, card_id: int):
         """Set a card state to 'in prog'."""

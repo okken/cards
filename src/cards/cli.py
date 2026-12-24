@@ -163,6 +163,9 @@ LIST_PRIORITY_OPTION = typer.Option(
     None, "-P", "--priority", help="Only cards with this priority: high, normal or later (the Later list)."
 )
 ALL_LISTS_OPTION = typer.Option(False, "-a", "--all", help="Show both the Sooner and Later lists.")
+WAITING_OPTION = typer.Option(
+    False, "-w", "--waiting", help="Only cards handed to their owner and waiting on them (see cards handoff)."
+)
 LIST_PROJECT_OPTION = typer.Option(
     None,
     "-p",
@@ -179,6 +182,7 @@ def list_cards(
     all_lists: bool = ALL_LISTS_OPTION,
     project: Optional[str] = LIST_PROJECT_OPTION,
     priority: Optional[Priority] = LIST_PRIORITY_OPTION,
+    waiting: bool = WAITING_OPTION,
     json_out: bool = JSON_OPTION,
 ):
     """
@@ -189,7 +193,7 @@ def list_cards(
     with cards_db(project) as db:
         db_state = None if state in ("open", "all") else state
         matching = with_owner_check(
-            owner, lambda owner: db.list_cards(owner=owner, state=db_state)
+            owner, lambda owner: db.list_cards(owner=owner, state=db_state, waiting=waiting)
         )
         if state == "open":
             matching = [t for t in matching if t.state != "done"]
@@ -205,7 +209,7 @@ def list_cards(
             later_count = sum(1 for t in matching if t.later and t.id not in shown)
             emit_cards(db, the_cards, later_count)
             return
-        print_cards(db, the_cards, show_list=all_lists)
+        print_cards(db, the_cards, show_list=all_lists, show_handoff=waiting)
         parked = sum(1 for t in matching if t.later)
         if not (wanted or all_lists) and parked:
             print(f"{parked} more on the Later list: cards list --later\n")
@@ -229,6 +233,36 @@ def search(
             print("No matching cards.")
 
 
+@app.command()
+def waiting(
+    owner: Optional[str] = typer.Option(
+        None, "-o", "--owner", help="Whose cards. Defaults to me with the web app, and to everyone locally."
+    ),
+    project: Optional[str] = typer.Option(
+        None, "-p", "--project", help="A project's name (web app only). Defaults to all projects."
+    ),
+    json_out: bool = JSON_OPTION,
+):
+    """Cards handed to you (or -o OWNER) that are waiting on you, in every project, on both lists."""
+    use_json(json_out)
+    remote = bool(os.getenv("CARDS_URL", ""))
+    if remote:
+        owner = owner or "me"
+        project = project or "all"
+    with cards_db(project) as db:
+        found = with_owner_check(owner, lambda owner: db.list_cards(owner=owner, waiting=True))
+        found = sorted([t for t in found if t.state != "done"], key=cards.Card.sort_key)
+        if OUTPUT.json:
+            emit_cards(db, found, later_count=0)
+        elif found:
+            # One owner's cards (yours, by default, with the web app) need no owner column.
+            print_cards(
+                db, found, show_list=any(t.later for t in found), show_handoff=True, show_owner=owner is None
+            )
+        else:
+            print("Nothing is waiting on you." if owner in (None, "me") else f"Nothing is waiting on {owner}.")
+
+
 def emit_cards(db, the_cards, later_count):
     """Print a list of cards as JSON. project is the listed project's name, or None for all projects or local."""
     emit(
@@ -240,14 +274,16 @@ def emit_cards(db, the_cards, later_count):
     )
 
 
-def print_cards(db, the_cards, show_list=False):
+def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=True):
     """A table of cards. The priority and owner columns only show when some card has one.
 
     With show_list (cards from both lists), later cards are marked in a list column; otherwise they're all on the
-    same list, and "later" is left out of the priority column."""
+    same list, and "later" is left out of the priority column. With show_handoff, who handed each card over and
+    the start of their note are shown too. show_owner=False leaves the owner column out, as when they're all one
+    owner's."""
     shown_priorities = [t.priority if t.priority != "later" else "" for t in the_cards]
     show_priority = any(shown_priorities)
-    show_owner = any(t.owner for t in the_cards)
+    show_owner = show_owner and any(t.owner for t in the_cards)
     listed_project = getattr(db, "listed_project", None)
     all_projects = isinstance(db, RemoteCardsDB) and listed_project is None
     if listed_project:
@@ -263,6 +299,9 @@ def print_cards(db, the_cards, show_list=False):
         table.add_column("project")
     if show_list:
         table.add_column("list")
+    if show_handoff:
+        table.add_column("from")
+        table.add_column("note", no_wrap=True, overflow="ellipsis", max_width=30)
     table.add_column("summary")
     for t, shown_priority in zip(the_cards, shown_priorities):
         owner = [t.owner or ""] if show_owner else []
@@ -270,6 +309,8 @@ def print_cards(db, the_cards, show_list=False):
         extra = [t.project or ""] if all_projects else []
         if show_list:
             extra.append("later" if t.later else "sooner")
+        if show_handoff:
+            extra.extend([handoff_by(t.handoff), short_note(t.handoff)])
         priority = [shown_priority] if show_priority else []
         table.add_row(str(t.id), t.state, *priority, *owner, *extra, summary)
     out = StringIO()
@@ -277,6 +318,19 @@ def print_cards(db, the_cards, show_list=False):
     print(out.getvalue())
     if any(t.details for t in the_cards):
         print("* has details: cards details ID\n")
+
+
+def handoff_by(handoff) -> str:
+    """Who made a handoff, by name (or email)."""
+    by = (handoff or {}).get("by") or {}
+    return by.get("name") or by.get("email") or ""
+
+
+def short_note(handoff, width=40) -> str:
+    """The first line of a handoff's note, cut to width."""
+    lines = ((handoff or {}).get("note") or "").strip().splitlines()
+    note = lines[0] if lines else ""
+    return note if len(note) <= width else note[: width - 3].rstrip() + "..."
 
 
 @app.command()
@@ -345,6 +399,41 @@ app.command("pause", hidden=True)(park)
 
 
 @app.command()
+def handoff(
+    card_id: int,
+    to: Optional[str] = typer.Option(None, "--to", help="Who to hand the card to: a team member, or me. Required."),
+    message: Optional[str] = typer.Option(
+        None, "-m", "--message", help="What they're asked to do: a question, a decision, a review."
+    ),
+    message_file: Optional[str] = typer.Option(
+        None, "--message-file", help="Read the message from a file, or from stdin with -."
+    ),
+    todo: bool = typer.Option(False, "--todo", help="Hand it over as todo instead of parked."),
+    json_out: bool = JSON_OPTION,
+):
+    """Hand a card to someone with a note: they own it, it's parked, and it shows under cards waiting for them.
+
+    Starting or finishing the card, or giving it another owner, takes it off their waiting list.
+    """
+    use_json(json_out)
+    if not (to or "").strip():
+        fail("usage", "Say who to hand the card to: --to OWNER (or --to me).")
+    only_one(**{"-m": message, "--message-file": message_file})
+    note = message
+    if message_file is not None:
+        note = read_text_file(message_file)
+    if not (note or "").strip():
+        fail("usage", "A handoff needs a note: -m TEXT or --message-file PATH.")
+    state = "todo" if todo else "parked"
+    with cards_db() as db:
+        card = with_owner_check(to, lambda to: db.handoff(card_id, to, note, state=state))
+        if OUTPUT.json:
+            emit({"card": card_to_json(card)})
+        else:
+            print(f"Handed card {card_id} to {card.owner}.")
+
+
+@app.command()
 def details(
     card_id: int,
     edit: bool = typer.Option(False, "-e", "--edit", help="Edit the details in your $EDITOR."),
@@ -402,6 +491,16 @@ def details(
         print(f"{card.id}: {card.summary}")
         print()
         print(card.details if card.details else "(no details)")
+        if card.handoff:
+            print()
+            by = handoff_by(card.handoff) or "someone"
+            when = local_time(card.handoff["at"]) if card.handoff.get("at") else ""
+            if card.waiting_on_owner:
+                print(f"Waiting on {card.owner or 'its owner'}: handed over by {by}, {when}:")
+            else:
+                print(f"Last handoff, by {by}, {when}:")
+            for line in (card.handoff.get("note") or "").splitlines():
+                print(f"    {line}")
         if comments:
             print()
             print("Comments:")
@@ -518,6 +617,7 @@ def main(
     all_lists: bool = ALL_LISTS_OPTION,
     project: Optional[str] = LIST_PROJECT_OPTION,
     priority: Optional[Priority] = LIST_PRIORITY_OPTION,
+    waiting: bool = WAITING_OPTION,
     json_out: bool = JSON_OPTION,
 ):
     """
@@ -530,7 +630,7 @@ def main(
     if ctx.invoked_subcommand is None:
         list_cards(
             owner=owner, state=state, later=later, all_lists=all_lists, project=project, priority=priority,
-            json_out=json_out,
+            waiting=waiting, json_out=json_out,
         )
         return
     given = [
@@ -592,6 +692,8 @@ def cards_db(project=None):
         owner_not_found(exc)
     except cards.MissingSummary:
         fail("error", "A card needs a summary.")
+    except cards.MissingNote:
+        fail("usage", "A handoff needs a note: -m TEXT or --message-file PATH.")
     except RemoteError as exc:
         fail(exc.code, str(exc))
     finally:

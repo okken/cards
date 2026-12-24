@@ -19,6 +19,9 @@ class FakeCardsAPI:
     """
 
     page_size = 2
+    # False acts like a web app from before handoff: no waiting_on_owner or handoff fields, no handoff/ action, and
+    # ?waiting=true ignored.
+    handoff_supported = True
 
     def __init__(self):
         self.cards = {}
@@ -73,7 +76,31 @@ class FakeCardsAPI:
             "details": card.get("details", ""),
             "priority": card.get("priority", "normal"),
             "project": card.get("project", "General"),
+            **(
+                {"waiting_on_owner": card.get("waiting", False), "handoff": card.get("handoff")}
+                if self.handoff_supported
+                else {}
+            ),
         }
+
+    def _handoff(self, number, body):
+        """POST <number>/handoff/, like the web app: the note becomes a comment by the API key's user (Brian)."""
+        note = (body.get("note") or "").strip()
+        if not note:
+            return 400, {"note": ["A handoff needs a note saying what you're asking for."]}
+        owner, error = self._resolve(body.get("to") or "")
+        if error:
+            return 400, {"to": error["owner"]}
+        if body.get("state", "parked") not in ("parked", "todo"):
+            return 400, {"state": [f"\"{body['state']}\" is not a valid choice."]}
+        card = self.cards[number]
+        by = {"id": 1, "email": ME, "name": MEMBERS[ME]}
+        card.update(owner=owner, state=body.get("state", "parked"), waiting=True)
+        card["handoff"] = {"by": by, "at": "2026-12-22T16:10:00Z", "note": note}
+        card.setdefault("comments", []).append(
+            {"id": len(card["comments"]) + 1, "text": note, "author": by, "created_at": "2026-12-22T16:10:00Z"}
+        )
+        return 200, self._data(number)
 
     def _filtered(self, params):
         ranks = {"high": 0, "normal": 1, "later": 2}
@@ -91,6 +118,8 @@ class FakeCardsAPI:
             if error:
                 return None, error
             numbers = [n for n in numbers if self.cards[n]["owner"] == email]
+        if params.get("waiting") == "true" and self.handoff_supported:
+            numbers = [n for n in numbers if self.cards[n].get("waiting")]
         state = params.get("state", "all")
         if state != "all":
             numbers = [n for n in numbers if self.cards[n]["state"] == state]
@@ -188,9 +217,15 @@ class FakeCardsAPI:
         number = int(number_str)
         if number not in self.cards:
             return 404, {"detail": "Not found."}
+        if action == "handoff" and method == "POST" and self.handoff_supported:
+            return self._handoff(number, body)
         if action in ("start", "park", "finish") and method == "POST":
             self.cards[number]["state"] = {"start": "in prog", "park": "parked", "finish": "done"}[action]
+            if action != "park":
+                self.cards[number]["waiting"] = False
             return 200, self._data(number)
+        if action:
+            return 404, {"detail": "Not found."}
         if method == "GET":
             return 200, self._data(number)
         if method == "PATCH":
@@ -206,6 +241,10 @@ class FakeCardsAPI:
                 if error:
                     return 400, error
                 body = {**body, "project": project}
+            if body.get("owner", self.cards[number]["owner"]) != self.cards[number]["owner"] or body.get(
+                "state"
+            ) in ("in prog", "done"):
+                self.cards[number]["waiting"] = False
             self.cards[number].update(body)
             return 200, self._data(number)
         if method == "DELETE":
