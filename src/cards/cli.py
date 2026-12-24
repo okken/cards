@@ -307,6 +307,50 @@ def print_cards(db, the_cards, show_list=False):
         print("* has details: cards details ID\n")
 
 
+@app.command("next")
+def next_cmd(
+    claim: bool = typer.Option(
+        False, "--claim", help="Start the card and make it yours, in one step. Safe for several agents at once."
+    ),
+    owner: Optional[str] = typer.Option(
+        None,
+        "-o",
+        "--owner",
+        help="Local database only: who is picking up. Their cards count too, and --claim makes them the owner.",
+    ),
+    later: bool = typer.Option(False, "-l", "--later", help="Pick from the Later list."),
+    all_lists: bool = typer.Option(False, "-a", "--all", help="Pick from both the Sooner and Later lists."),
+    project: Optional[str] = LIST_PROJECT_OPTION,
+    json_out: bool = JSON_OPTION,
+):
+    """
+    Show the card to pick up next: the top to-do card that's yours or no one's and isn't waiting on other cards.
+    """
+    use_json(json_out)
+    only_one(**{"--later": later, "--all": all_lists})
+    card_list = "later" if later else "all" if all_lists else "sooner"
+    with cards_db(project) as db:
+        web_app = isinstance(db, RemoteCardsDB)
+        if web_app and owner is not None:
+            fail(
+                "usage",
+                "-o is for the local database. With the web app, next is for you (the API key's member),"
+                " and --claim makes you the owner.",
+            )
+        if claim and not web_app and not owner:
+            fail("usage", "--claim on the local database needs -o NAME, the card's new owner.")
+        card = db.claim_next(owner or "", card_list) if claim else db.next_card(owner or "", card_list)
+        if OUTPUT.json:
+            emit({"card": card_to_json(card) if card else None})
+        elif card is None:
+            print("Nothing to pick up: no to-do cards that are yours or no one's and aren't waiting on others.")
+        elif claim:
+            print(f"Claimed card {card.id}: {card.summary}")
+        else:
+            print(f"{card.id}: {card.summary}")
+            print("Take it with: cards next --claim" + ("" if web_app else " -o NAME"))
+
+
 @app.command()
 def update(
     card_id: int,

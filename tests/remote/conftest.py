@@ -27,6 +27,7 @@ class FakeCardsAPI:
         self.requests = []
         self.projects = ["General"]  # the first is the default
         self.has_dependencies = True  # False acts like a web app from before 21-Dec-2026
+        self.has_next = True  # False acts like a web app from before 24-Dec-2026 (no next/ or claim/)
 
     def _project(self, text):
         """(project name, error) for a project name, "" for the default."""
@@ -122,6 +123,27 @@ class FakeCardsAPI:
             ]
         return numbers, None
 
+    def _next(self, method, path, params):
+        """next/ (GET) and claim/ (POST): the first to-do card owned by no one or by ME that isn't waiting."""
+        if not self.has_next:
+            return 404, "<h1>Not Found</h1>"
+        if (method, path) not in (("GET", "next/"), ("POST", "claim/")):
+            return 405, {"detail": f'Method "{method}" not allowed.'}  # pragma: no cover
+        card_list = params.get("list", "sooner")
+        if card_list not in ("sooner", "later", "all"):
+            return 400, {"list": [f'"{card_list}" isn\'t a list. Use "sooner", "later" or "all".']}
+        numbers, error = self._filtered({"project": params.get("project", ""), "state": "todo"})
+        if error:
+            return 400, error
+        for number in numbers:
+            card, data = self.cards[number], self._data(number)
+            on_list = card_list == "all" or (card.get("priority") == "later") == (card_list == "later")
+            if card["owner"] in (None, ME) and not data.get("waiting_on") and on_list:
+                if method == "POST":
+                    card.update(state="in prog", owner=ME)
+                return 200, self._data(number)
+        return 204, None
+
     def request(self, method, path="", params=None, body=None, resource="cards"):
         self.requests.append((method, path, params, body))
         if self.status_override:
@@ -205,6 +227,8 @@ class FakeCardsAPI:
             }
             comments.append(comment)
             return 201, comment
+        if path in ("next/", "claim/"):
+            return self._next(method, path, params)
         if path == "count/":
             return 200, {"count": len(self.cards)}
 
