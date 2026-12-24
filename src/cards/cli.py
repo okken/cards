@@ -1,5 +1,6 @@
 """Command Line Interface (CLI) for cards project."""
 import os
+import sys
 from io import StringIO
 import pathlib
 import rich
@@ -11,6 +12,7 @@ from enum import Enum
 from typing import List, Optional
 
 import cards
+from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
 
 import click
@@ -27,22 +29,55 @@ class Priority(str, Enum):
 
 PRIORITY_HELP = "high, normal or later. High cards are listed first; later cards are on the Later list."
 LATER_HELP = "Same as -P later: put the card on the Later list."
+JSON_OPTION = typer.Option(
+    False, "--json", envvar="CARDS_JSON", help="Print JSON, for scripts and agents. CARDS_JSON=1 turns it on."
+)
 
 
 def priority_value(priority: Optional[Priority], later: bool) -> Optional[str]:
     """The priority from -P and --later (which is -P later), or None if neither was given."""
     if later:
         if priority not in (None, Priority.later):
-            print(f"Error: --later is the same as -P later, so it can't go with -P {priority.value}.")
-            raise typer.Exit(1)
+            fail("usage", f"--later is the same as -P later, so it can't go with -P {priority.value}.")
         return Priority.later.value
     return priority.value if priority else None
 
 
+def read_text_file(path: str) -> str:
+    """The text of a file, or of stdin for "-", without trailing newlines."""
+    try:
+        text = sys.stdin.read() if path == "-" else pathlib.Path(path).read_text()
+    except OSError as exc:
+        fail("error", f"Can't read {path}: {exc.strerror}")
+    return text.rstrip("\n")
+
+
+def only_one(**options):
+    """Fail (as a usage error) if more than one of the given options was used."""
+    used = [name for name, value in options.items() if value not in (None, False)]
+    if len(used) > 1:
+        fail("usage", f"Use only one of {', '.join(used)}.")
+
+
+def no_editor(flag: str, instead: str):
+    """Fail if nobody is there to use the editor."""
+    if not interactive():
+        fail("error", f"{flag} opens your $EDITOR, which needs a terminal. Use {instead} instead.")
+
+
+def emit_card(db, card_id: int):
+    """Print a card as stored, as {"card": card}."""
+    emit({"card": card_to_json(db.get_card(card_id))})
+
+
 @app.command()
-def version():
+def version(json_out: bool = JSON_OPTION):
     """Return version of cards application"""
-    print(cards.__version__)
+    use_json(json_out)
+    if OUTPUT.json:
+        emit({"version": cards.__version__})
+    else:
+        print(cards.__version__)
 
 
 @app.command()
@@ -57,16 +92,26 @@ def add(
     with_details: bool = typer.Option(
         False, "-d", "--details", help="Write the card's details in your $EDITOR."
     ),
+    details_text: Optional[str] = typer.Option(None, "--details-text", help="The card's details."),
+    details_file: Optional[str] = typer.Option(
+        None, "--details-file", help="Read the card's details from a file, or from stdin with -."
+    ),
+    json_out: bool = JSON_OPTION,
 ):
     """Add a card to db."""
+    use_json(json_out)
     summary_str = " ".join(summary) if summary else None
     priority_str = priority_value(priority, later)
-    details = None
+    only_one(**{"-d": with_details, "--details-text": details_text, "--details-file": details_file})
+    details = details_text or None
+    if details_file is not None:
+        details = read_text_file(details_file) or None
     if with_details:
+        no_editor("-d", "--details-text or --details-file")
         # None if the editor is closed without saving; editors usually add a trailing newline
         details = (typer.edit("") or "").rstrip("\n") or None
     with cards_db(project) as db:
-        with_owner_check(
+        card_id = with_owner_check(
             owner,
             lambda owner: db.add_card(
                 cards.Card(
@@ -78,23 +123,31 @@ def add(
                 )
             ),
         )
+        if OUTPUT.json:
+            emit_card(db, card_id)
+        else:
+            print(f"Added card {card_id}.")
 
 
 @app.command()
 def delete(
     card_id: int,
     yes: bool = typer.Option(False, "-y", "--yes", help="Delete without asking first."),
+    json_out: bool = JSON_OPTION,
 ):
     """Remove card in db with given id (asks first)."""
+    use_json(json_out)
     with cards_db() as db:
-        try:
-            card = db.get_card(card_id)
-            if not yes and not typer.confirm(f"Delete card {card_id}: {card.summary}?"):
+        card = db.get_card(card_id)
+        if not yes:
+            if not interactive():
+                fail("error", f"Add -y to delete card {card_id} without being asked.")
+            if not typer.confirm(f"Delete card {card_id}: {card.summary}?"):
                 print("Not deleted.")
                 return
-            db.delete_card(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+        db.delete_card(card_id)
+        if OUTPUT.json:
+            emit({"deleted": card_id})
 
 
 # `cards list` options, shared with plain `cards` (which lists too).
@@ -126,10 +179,12 @@ def list_cards(
     all_lists: bool = ALL_LISTS_OPTION,
     project: Optional[str] = LIST_PROJECT_OPTION,
     priority: Optional[Priority] = LIST_PRIORITY_OPTION,
+    json_out: bool = JSON_OPTION,
 ):
     """
     List open cards (use -s all to include done ones) on the Sooner list (or --later, or --all).
     """
+    use_json(json_out)
     wanted = priority_value(priority, later)
     with cards_db(project) as db:
         db_state = None if state in ("open", "all") else state
@@ -144,7 +199,13 @@ def list_cards(
             the_cards = matching
         else:
             the_cards = [t for t in matching if not t.later]
-        print_cards(db, sorted(the_cards, key=cards.Card.sort_key), show_list=all_lists)
+        the_cards = sorted(the_cards, key=cards.Card.sort_key)
+        if OUTPUT.json:
+            shown = {t.id for t in the_cards}
+            later_count = sum(1 for t in matching if t.later and t.id not in shown)
+            emit_cards(db, the_cards, later_count)
+            return
+        print_cards(db, the_cards, show_list=all_lists)
         parked = sum(1 for t in matching if t.later)
         if not (wanted or all_lists) and parked:
             print(f"{parked} more on the Later list: cards list --later\n")
@@ -154,14 +215,29 @@ def list_cards(
 def search(
     text: List[str],
     project: Optional[str] = LIST_PROJECT_OPTION,
+    json_out: bool = JSON_OPTION,
 ):
     """Find cards with every word of TEXT in their summary or details, in any state, on either list."""
+    use_json(json_out)
     with cards_db(project) as db:
         found = sorted(db.list_cards(search=" ".join(text)), key=cards.Card.sort_key)
-        if found:
+        if OUTPUT.json:
+            emit_cards(db, found, later_count=0)
+        elif found:
             print_cards(db, found, show_list=True)
         else:
             print("No matching cards.")
+
+
+def emit_cards(db, the_cards, later_count):
+    """Print a list of cards as JSON. project is the listed project's name, or None for all projects or local."""
+    emit(
+        {
+            "project": getattr(db, "listed_project", None),
+            "cards": [card_to_json(t) for t in the_cards],
+            "later_count": later_count,
+        }
+    )
 
 
 def print_cards(db, the_cards, show_list=False):
@@ -214,52 +290,53 @@ def update(
     priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
     later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
     state: Optional[str] = typer.Option(None, "--state", help="todo, in prog, parked or done."),
+    json_out: bool = JSON_OPTION,
 ):
     """Modify a card in db with given id with new info."""
+    use_json(json_out)
     summary_str = " ".join(summary) if summary else None
     if state is not None:
         state = cards.api.OLD_STATES.get(state, state)
         if state not in cards.STATES:
-            print(f"Error: --state must be todo, in prog, parked or done, not {state!r}.")
-            raise typer.Exit(1)
+            fail("usage", f"--state must be todo, in prog, parked or done, not {state!r}.")
     priority_str = priority_value(priority, later)
     with cards_db(project) as db:
-        try:
-            with_owner_check(
-                owner,
-                lambda owner: db.update_card(
-                    card_id,
-                    cards.Card(
-                        summary_str,
-                        owner,
-                        state=state,
-                        project=project,
-                        priority=priority_str,
-                    ),
+        with_owner_check(
+            owner,
+            lambda owner: db.update_card(
+                card_id,
+                cards.Card(
+                    summary_str,
+                    owner,
+                    state=state,
+                    project=project,
+                    priority=priority_str,
                 ),
-            )
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+            ),
+        )
+        if OUTPUT.json:
+            emit_card(db, card_id)
+
+
+def change_card(card_id: int, json_out: bool, change):
+    """Run change(db, card_id), then print the card as JSON if asked."""
+    use_json(json_out)
+    with cards_db() as db:
+        change(db, card_id)
+        if OUTPUT.json:
+            emit_card(db, card_id)
 
 
 @app.command()
-def start(card_id: int):
+def start(card_id: int, json_out: bool = JSON_OPTION):
     """Set a card state to 'in prog'."""
-    with cards_db() as db:
-        try:
-            db.start(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+    change_card(card_id, json_out, lambda db, i: db.start(i))
 
 
 @app.command()
-def park(card_id: int):
+def park(card_id: int, json_out: bool = JSON_OPTION):
     """Set a card state to 'parked'."""
-    with cards_db() as db:
-        try:
-            db.park(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+    change_card(card_id, json_out, lambda db, i: db.park(i))
 
 
 # Old names for park: block before 3.1, pause before 3.3. Hidden, so they don't clutter --help.
@@ -271,26 +348,60 @@ app.command("pause", hidden=True)(park)
 def details(
     card_id: int,
     edit: bool = typer.Option(False, "-e", "--edit", help="Edit the details in your $EDITOR."),
+    set_text: Optional[str] = typer.Option(None, "--set", help="Replace the details with this text."),
+    set_file: Optional[str] = typer.Option(
+        None, "--set-file", help="Replace the details with a file's text, or stdin's with -."
+    ),
+    append: Optional[str] = typer.Option(
+        None, "--append", help="Add this text to the end of the details, after a blank line."
+    ),
+    json_out: bool = JSON_OPTION,
 ):
-    """Show a card's details (or edit them with --edit)."""
+    """Show a card's details (or change them with --set, --set-file, --append or --edit)."""
+    use_json(json_out)
+    only_one(**{"--edit": edit, "--set": set_text, "--set-file": set_file, "--append": append})
+    if edit:
+        no_editor("--edit", "--set, --set-file or --append")
+    new_details = set_text
+    if set_file is not None:
+        new_details = read_text_file(set_file)
     with cards_db() as db:
-        try:
-            card = db.get_card(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
-            return
+        card = db.get_card(card_id)
+        if append is not None:
+            new_details = f"{card.details}\n\n{append}" if card.details else append
         if edit:
-            new_details = typer.edit(card.details or "")
-            if new_details is None:
+            edited = typer.edit(card.details or "")
+            if edited is None:
                 print("No changes.")
                 return
             # editors usually add a trailing newline
-            db.update_card(card_id, cards.Card(details=new_details.rstrip("\n"), state=None))
+            new_details = edited.rstrip("\n")
+        if new_details is not None:
+            db.update_card(card_id, cards.Card(details=new_details, state=None))
+            if OUTPUT.json:
+                emit_card(db, card_id)
+            return
+        comments = db.list_comments(card_id) if isinstance(db, RemoteCardsDB) else []
+        if OUTPUT.json:
+            emit(
+                {
+                    "card": {
+                        **card_to_json(card),
+                        "comments": [
+                            {
+                                "author": c["author"]["name"] if c.get("author") else None,
+                                "created_at": c["created_at"],
+                                "text": c["text"],
+                            }
+                            for c in comments
+                        ],
+                    }
+                }
+            )
             return
         print(f"{card.id}: {card.summary}")
         print()
         print(card.details if card.details else "(no details)")
-        comments = db.list_comments(card_id) if isinstance(db, RemoteCardsDB) else []
         if comments:
             print()
             print("Comments:")
@@ -303,44 +414,32 @@ def details(
 
 
 @app.command()
-def comment(card_id: int, text: List[str]):
+def comment(card_id: int, text: List[str], json_out: bool = JSON_OPTION):
     """Add a comment to a card (web app only)."""
+    use_json(json_out)
     with cards_db() as db:
         require_web_app(db, "comments")
-        try:
-            db.add_comment(card_id, " ".join(text))
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+        db.add_comment(card_id, " ".join(text))
+        if OUTPUT.json:
+            emit_card(db, card_id)
 
 
 @app.command()
-def finish(card_id: int):
+def finish(card_id: int, json_out: bool = JSON_OPTION):
     """Set a card state to 'done'."""
-    with cards_db() as db:
-        try:
-            db.finish(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+    change_card(card_id, json_out, lambda db, i: db.finish(i))
 
 
 @app.command("later")
-def later_cmd(card_id: int):
+def later_cmd(card_id: int, json_out: bool = JSON_OPTION):
     """Move a card to the Later list (same as: cards update ID -P later)."""
-    with cards_db() as db:
-        try:
-            db.later(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+    change_card(card_id, json_out, lambda db, i: db.later(i))
 
 
 @app.command()
-def sooner(card_id: int):
+def sooner(card_id: int, json_out: bool = JSON_OPTION):
     """Move a card back to the Sooner list (same as: cards update ID -P normal)."""
-    with cards_db() as db:
-        try:
-            db.sooner(card_id)
-        except cards.InvalidCardId:
-            print(f"Error: Invalid card id {card_id}")
+    change_card(card_id, json_out, lambda db, i: db.sooner(i))
 
 
 projects_app = typer.Typer(help="List the team's projects, or add one (web app only).")
@@ -348,12 +447,16 @@ app.add_typer(projects_app, name="projects")
 
 
 @projects_app.callback(invoke_without_command=True)
-def projects(ctx: typer.Context):
+def projects(ctx: typer.Context, json_out: bool = JSON_OPTION):
     """List the team's projects (web app only)."""
+    use_json(json_out)
     if ctx.invoked_subcommand is not None:
         return
     with cards_db() as db:
         require_web_app(db)
+        if OUTPUT.json:
+            emit({"projects": db.list_projects()})
+            return
         current = os.getenv("CARDS_PROJECT", "")
         table = Table(box=SIMPLE, header_style="")
         table.add_column("project")
@@ -372,25 +475,38 @@ def projects(ctx: typer.Context):
 
 
 @projects_app.command("add")
-def projects_add(name: List[str]):
+def projects_add(name: List[str], json_out: bool = JSON_OPTION):
     """Add a project to the team."""
+    use_json(json_out)
     with cards_db() as db:
         require_web_app(db)
         db.add_project(" ".join(name))
+        if OUTPUT.json:
+            emit({"project": {"name": " ".join(name)}})
 
 
 @app.command()
-def config():
+def config(json_out: bool = JSON_OPTION):
     """List the path to the Cards db."""
+    use_json(json_out)
     with cards_db() as db:
-        print(db.path())
+        if not OUTPUT.json:
+            print(db.path())
+        elif isinstance(db, RemoteCardsDB):
+            emit({"backend": "web", "url": db.url, "team": db.team, "project": db.project})
+        else:
+            emit({"backend": "local", "path": str(db.path())})
 
 
 @app.command()
-def count():
+def count(json_out: bool = JSON_OPTION):
     """Return number of cards in db."""
+    use_json(json_out)
     with cards_db() as db:
-        print(db.count())
+        if OUTPUT.json:
+            emit({"count": db.count()})
+        else:
+            print(db.count())
 
 
 @app.callback(invoke_without_command=True)
@@ -402,23 +518,28 @@ def main(
     all_lists: bool = ALL_LISTS_OPTION,
     project: Optional[str] = LIST_PROJECT_OPTION,
     priority: Optional[Priority] = LIST_PRIORITY_OPTION,
+    json_out: bool = JSON_OPTION,
 ):
     """
     Cards is a small command line task tracking application.
 
     On its own, `cards` lists cards, and takes the same options as `cards list`.
+    With --json (or CARDS_JSON=1), every command prints JSON, and errors go to stderr as JSON.
     """
+    OUTPUT.json = json_out  # --json here (or CARDS_JSON) holds for the command too
     if ctx.invoked_subcommand is None:
-        list_cards(owner=owner, state=state, later=later, all_lists=all_lists, project=project, priority=priority)
+        list_cards(
+            owner=owner, state=state, later=later, all_lists=all_lists, project=project, priority=priority,
+            json_out=json_out,
+        )
         return
     given = [
         name
         for name, value in ctx.params.items()
-        if ctx.get_parameter_source(name) != click.core.ParameterSource.DEFAULT
+        if name != "json_out" and ctx.get_parameter_source(name) != click.core.ParameterSource.DEFAULT
     ]
     if given:
-        print(f"Error: put options after the command: cards {ctx.invoked_subcommand} [OPTIONS]")
-        raise typer.Exit(1)
+        fail("usage", f"put options after the command: cards {ctx.invoked_subcommand} [OPTIONS]")
 
 
 def get_path():
@@ -438,14 +559,12 @@ def open_db(project=None):
     url = os.getenv("CARDS_URL", "")
     if not url:
         if project:
-            print("Error: projects need the web app (set CARDS_URL).")
-            raise typer.Exit(1)
+            fail("error", "projects need the web app (set CARDS_URL).")
         return cards.CardsDB(get_path())
     team = os.getenv("CARDS_TEAM", "")
     api_key = os.getenv("CARDS_API_KEY", "")
     if not (team and api_key):
-        print("Error: CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
-        raise typer.Exit(1)
+        fail("error", "CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
     return RemoteCardsDB(url, team, api_key, project=project or os.getenv("CARDS_PROJECT") or None)
 
 
@@ -457,28 +576,49 @@ def local_time(iso: str) -> str:
 
 def require_web_app(db, feature="projects"):
     if not isinstance(db, RemoteCardsDB):
-        print(f"Error: {feature} need the web app (set CARDS_URL).")
-        raise typer.Exit(1)
+        fail("error", f"{feature} need the web app (set CARDS_URL).")
 
 
 @contextmanager
 def cards_db(project=None):
+    """The database, turning its errors into an error message and exit code."""
     db = open_db(project)
     try:
         yield db
+    except cards.InvalidCardId as exc:
+        card_id = exc.args[0] if exc.args else None
+        fail("card_not_found", f"Invalid card id {card_id}", card_id=card_id)
+    except OwnerNotFound as exc:
+        owner_not_found(exc)
+    except cards.MissingSummary:
+        fail("error", "A card needs a summary.")
     except RemoteError as exc:
-        print(f"Error: {exc}")
-        raise typer.Exit(1)
+        fail(exc.code, str(exc))
     finally:
         db.close()
 
 
+def owner_not_found(exc):
+    """Fail with the web app's suggestions for who was meant."""
+    suggestions = [{"email": email, "name": name} for email, name in exc.suggestions]
+    if not OUTPUT.json and suggestions:
+        print(f"Error: {exc.message}")
+        print("Did you mean:")
+        for s in suggestions:
+            print(f"  {s['name']} ({s['email']})")
+        raise typer.Exit(6)
+    fail("owner_not_found", exc.message, owner=exc.owner, suggestions=suggestions)
+
+
 def with_owner_check(owner, func):
-    """Call func(owner). If the web app doesn't recognize the owner, ask which
-    team member was meant (from its suggestions), and call func again with them."""
+    """Call func(owner). If the web app doesn't recognize the owner, and someone is there to answer, ask which
+    team member was meant (from its suggestions), and call func again with them. Otherwise OwnerNotFound
+    goes on to cards_db, which fails with the suggestions."""
     try:
         return func(owner)
     except OwnerNotFound as exc:
+        if not (interactive() and exc.suggestions):
+            raise
         return func(pick_owner(exc))
 
 
@@ -490,8 +630,6 @@ def pick_owner(exc):
             return email
         raise typer.Exit(1)
     print(exc.message)
-    if not exc.suggestions:
-        raise typer.Exit(1)
     for number, (email, name) in enumerate(exc.suggestions, start=1):
         print(f"  {number}: {name} ({email})")
     choice = typer.prompt("Which one? (0 to cancel)", type=int, default=0)

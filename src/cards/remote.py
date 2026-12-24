@@ -22,7 +22,14 @@ USER_AGENT = f"cards/{__version__}"
 
 
 class RemoteError(CardsException):
-    """The web app couldn't be reached, or refused the request."""
+    """The web app couldn't be reached, or refused the request.
+
+    `code` says which: "unreachable", "not_allowed" (API key or team), or "error" (anything else).
+    """
+
+    def __init__(self, message: str, code: str = "error"):
+        super().__init__(message)
+        self.code = code
 
 
 class OwnerNotFound(CardsException):
@@ -77,7 +84,7 @@ class RemoteCardsDB:
             with error:
                 return error.code, _parse(error.read())
         except urllib.error.URLError as error:
-            raise RemoteError(f"Can't reach {self._url}: {error.reason}") from error
+            raise RemoteError(f"Can't reach {self._url}: {error.reason}", code="unreachable") from error
 
     def _check(self, status: int, payload, card_id: int | None = None, owner: str = ""):
         """Turn error responses into exceptions."""
@@ -87,10 +94,11 @@ class RemoteCardsDB:
             raise InvalidCardId(card_id)
         if status in (401, 403):
             raise RemoteError(
-                f"Not allowed: check CARDS_API_KEY, and that you're a member of team '{self._team}'."
+                f"Not allowed: check CARDS_API_KEY, and that you're a member of team '{self._team}'.",
+                code="not_allowed",
             )
         if status == 404:
-            raise RemoteError(self._team_not_found())
+            raise RemoteError(self._team_not_found(), code="not_allowed")
         if status == 400 and isinstance(payload, dict) and isinstance(payload.get("owner"), dict):
             owner_error = payload["owner"]
             raise OwnerNotFound(
@@ -263,6 +271,19 @@ class RemoteCardsDB:
 
     def close(self):
         pass
+
+    @property
+    def url(self) -> str:
+        return self._url
+
+    @property
+    def team(self) -> str:
+        return self._team
+
+    @property
+    def project(self) -> str | None:
+        """The project from -p or CARDS_PROJECT, "all", or None for the team's default project."""
+        return self._project
 
     def path(self):
         return f"{self._url} (team: {self._team})"

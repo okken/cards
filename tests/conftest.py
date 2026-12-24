@@ -6,8 +6,16 @@ from cards import Card
 @pytest.fixture(autouse=True)
 def no_web_app(monkeypatch):
     """Keep tests local, even if the shell running them has CARDS_URL set."""
-    for name in ["CARDS_URL", "CARDS_TEAM", "CARDS_API_KEY"]:
+    for name in ["CARDS_URL", "CARDS_TEAM", "CARDS_API_KEY", "CARDS_JSON", "CARDS_INTERACTIVE"]:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def interactive(monkeypatch):
+    """Act as if someone is at a terminal, so the CLI may prompt or open an editor.
+
+    CliRunner's stdin isn't a terminal, so without this the CLI never prompts."""
+    monkeypatch.setenv("CARDS_INTERACTIVE", "1")
 
 
 @pytest.fixture(scope="session")

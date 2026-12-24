@@ -47,6 +47,32 @@ TEMPLATE_END
 
 -->
 
+## [3.4.0] - unreleased
+
+### Highlights
+
+- cards is now safe for scripts and coding agents to drive: JSON output, real exit codes,
+  and no prompts unless someone is at a terminal. See "Using cards from scripts and agents"
+  in the README.
+
+### Added
+
+- `--json` on every command, or `CARDS_JSON=1`. Commands that change a card print the card
+  as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
+- `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
+- `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+
+### Changed
+
+- Errors now exit non-zero, in plain mode too. A bad card number used to print an error
+  and exit 0; it now exits 3. The other codes: 1 for other errors, 2 for bad options,
+  4 for a rejected API key or unknown team, 5 when the web app can't be reached, and 6 when
+  an owner doesn't match one team member. "Put options after the command" now exits 2.
+- `cards add` prints the new card's number: `Added card 12.`
+- cards only prompts (owner "did you mean", `delete` without `-y`) or opens `$EDITOR`
+  (`add -d`, `details --edit`) when stdin and stdout are both terminals and `--json` isn't
+  set. Otherwise it fails with a message saying what to use instead.
+
 ## [3.3.0] - 12-Dec-2026
 
 ### Added
