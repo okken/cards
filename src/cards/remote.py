@@ -118,6 +118,8 @@ class RemoteCardsDB:
             raise RemoteError(_message(payload["priority"]))
         if status == 400 and isinstance(payload, dict) and "name" in payload:
             raise RemoteError(_message(payload["name"]))
+        if status == 400 and isinstance(payload, dict) and "list" in payload:
+            raise RemoteError(_message(payload["list"]))
         raise RemoteError(f"Request failed ({status}): {payload}")
 
     def _team_not_found(self) -> str:
@@ -215,6 +217,31 @@ class RemoteCardsDB:
         status, payload = self._request("GET", "count/", params=params)
         self._check(status, payload)
         return payload["count"]
+
+    def next_card(self, owner: str = "", card_list: str = "sooner") -> Card | None:
+        """The card to pick up next, or None, as the web app picks it (see CardsDB.next_card). It's for the API
+        key's member, so owner is ignored."""
+        return self._next("GET", "next/", card_list)
+
+    def claim_next(self, owner: str = "", card_list: str = "sooner") -> Card | None:
+        """Start the next card and make the API key's member its owner, in one step on the web app, which gives
+        each of several claims at the same time a different card. Returns it, or None. owner is ignored."""
+        return self._next("POST", "claim/", card_list)
+
+    def _next(self, method: str, path: str, card_list: str) -> Card | None:
+        params = {"list": card_list}
+        if self._project:
+            params["project"] = self._project
+        status, payload = self._request(method, path, params=params)
+        if status == 204:
+            return None
+        if status == 404 and not isinstance(payload, dict):
+            # The team's API answers in JSON, so a page that isn't JSON means the route isn't there.
+            raise RemoteError(
+                "This web app doesn't have `cards next` yet (it needs a web app version from 24-Dec-2026 or later)."
+            )
+        self._check(status, payload)
+        return self._to_card(payload)
 
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications."""

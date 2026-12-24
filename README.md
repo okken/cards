@@ -167,6 +167,9 @@ in any project. With the web app they need a web app version from 21-Dec-2026 or
     │ later     Move a card to the Later list (-P later).              │
     │ list      List open cards (use -s all to include done ones) on   │
     │           the Sooner list (or --later, or --all).                │
+    │ next      Show the card to pick up next: the top to-do card      │
+    │           that's yours or no one's and isn't waiting on other    │
+    │           cards.                                                 │
     │ park      Set a card state to 'parked'.                          │
     │ projects  List the team's projects, or add one (web app only).   │
     │ search    Find cards with every word of TEXT in their summary    │
@@ -282,6 +285,19 @@ details without an editor:
 
 `--append` adds a blank line and the text, which is handy for local cards, which have no
 comments.
+
+**Picking up work.** `cards next` shows the card to pick up next: the top to-do card that's
+yours or no one's and isn't waiting on other cards (Sooner list first by priority, then in
+order). `cards next --claim` starts that card and makes you its owner in one step:
+
+    $ cards next --claim --json
+    {"card": {"id": 7, "summary": "fix the login page", "state": "in prog", "owner": "Brian Okken", ...}}
+
+With the web app, several agents can claim at the same time and each gets a different card.
+It needs a web app version from 24-Dec-2026 or later. When there's nothing to pick up,
+`--json` prints `{"card": null}` and the exit code is still 0. `--later` or `--all` picks from
+the Later list or both, and `-p` from another project. On the local database, `-o NAME` says
+who is picking up (their own cards count too), and `--claim` needs it.
 
 Learning pytest with cards
 --------------------------

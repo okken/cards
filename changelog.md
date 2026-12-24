@@ -67,6 +67,12 @@ TEMPLATE_END
   has `depends_on` and `waiting_on`. Local cards get them too; deleting a local card removes
   it from the cards that depended on it. With the web app, this needs a web app version from
   21-Dec-2026 or later; older ones save the card and the CLI says the dependencies were left out.
+- `cards next` shows the card to pick up next: the top to-do card that's yours or no one's and
+  isn't waiting on other cards, from the Sooner list (`--later` or `--all` for the others).
+  `cards next --claim` starts it and makes it yours in one step. With the web app, several
+  agents can claim at once and each gets a different card; this needs a web app version from
+  24-Dec-2026 or later. On the local database, `-o NAME` says who is picking up, and `--claim`
+  needs it. `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
 
 ### Changed
 

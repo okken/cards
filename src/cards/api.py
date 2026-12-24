@@ -23,6 +23,8 @@ __all__ = [
 # In sort order: high cards are listed first. Later cards are the Later list; the others are the Sooner list.
 PRIORITIES = ("high", "normal", "later")
 STATES = ("todo", "in prog", "parked", "done")
+# Which list `cards next` picks from: the Sooner list (the default), the Later list, or both.
+NEXT_LISTS = ("sooner", "later", "all")
 # "parked" was called "blocked" before 3.1, and "paused" before 3.3; local databases may still have them.
 OLD_STATES = {"blocked": "parked", "paused": "parked"}
 
@@ -146,6 +148,28 @@ class CardsDB:
         """Return the number of cards in db."""
         return self._db.count()
 
+    def next_card(self, owner: str = "", card_list: str = "sooner") -> Card | None:
+        """The card to pick up next, or None: the first to-do card owned by no one or by owner that isn't waiting
+        on unfinished cards, highest priority first, then by id. card_list is "sooner", "later" or "all".
+        The web app picks the same way."""
+        candidates = [
+            card
+            for card in self.list_cards(state="todo")
+            if (not card.owner or card.owner == owner) and not card.waiting_on and _on_list(card, card_list)
+        ]
+        return min(candidates, key=Card.sort_key, default=None)
+
+    def claim_next(self, owner: str, card_list: str = "sooner") -> Card | None:
+        """Start the next card (see next_card) and make owner its owner, in one step; return it, or None.
+
+        A local database has one user at a time, so unlike the web app this doesn't guard against two claims
+        at the same moment."""
+        card = self.next_card(owner, card_list)
+        if card is None:
+            return None
+        self.update_card(card.id, Card(owner=owner, state="in prog"))
+        return self.get_card(card.id)
+
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications."""
         if card_mods.depends_on is not None:
@@ -241,3 +265,8 @@ class CardsDB:
 
     def path(self):
         return self._db_path
+
+
+def _on_list(card: Card, card_list: str) -> bool:
+    """Whether a card is on card_list: "sooner", "later" or "all" (both)."""
+    return card_list == "all" or card.later == (card_list == "later")
