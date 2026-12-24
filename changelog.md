@@ -61,6 +61,12 @@ TEMPLATE_END
   as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
 - `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+- Dependencies, as in the web app: `cards add --depends-on 3,4` and `cards update N --depends-on 3,4`
+  (`none` clears them). `cards list` shows a "waiting on" column when a listed card waits on
+  cards that aren't done, `cards details` lists what a card depends on, and the `--json` card
+  has `depends_on` and `waiting_on`. Local cards get them too; deleting a local card removes
+  it from the cards that depended on it. With the web app, this needs a web app version from
+  21-Dec-2026 or later; older ones save the card and the CLI says the dependencies were left out.
 
 ### Changed
 

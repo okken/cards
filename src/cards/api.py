@@ -16,6 +16,7 @@ __all__ = [
     "CardsException",
     "MissingSummary",
     "InvalidCardId",
+    "InvalidDependency",
 ]
 
 
@@ -36,6 +37,12 @@ class Card:
     id: int | None = field(default=None, compare=False)
     # The project's name (web app only); None means unchanged, or the default project for a new card
     project: str | None = field(default=None, compare=False)
+    # The numbers of the cards that must be done first. None means unchanged (or none, for a new card);
+    # [] clears them.
+    depends_on: list[int] | None = field(default=None, compare=False)
+    # The ones among depends_on that aren't done yet, while this card isn't done itself. Worked out when a card is
+    # read (by CardsDB, or by the web app), never stored.
+    waiting_on: list[int] | None = field(default=None, compare=False)
 
     @classmethod
     def from_dict(cls, d):
@@ -51,6 +58,8 @@ class Card:
             card.priority = "later"
         if card.priority in ("normal", "low"):
             card.priority = None  # set back to normal is stored as "normal"
+        if card.depends_on is None:
+            card.depends_on = []  # cards stored before 3.4.0 have none
         return card
 
     @property
@@ -60,6 +69,12 @@ class Card:
 
     def to_dict(self):
         return asdict(self)
+
+    def stored_dict(self):
+        """What goes in the local database: everything but waiting_on, which is worked out on reading."""
+        d = self.to_dict()
+        del d["waiting_on"]
+        return d
 
     def matches(self, text):
         """Every word of text is in the summary or details (ignoring case), or is this card's id.
@@ -84,6 +99,11 @@ class InvalidCardId(CardsException):
     pass
 
 
+class InvalidDependency(CardsException):
+    """A card can't depend on these cards: one doesn't exist, it's the card itself, or it would make a circle.
+    The message says which, in the web app's words."""
+
+
 class CardsDB:
     def __init__(self, db_path):
         self._db_path = db_path
@@ -95,24 +115,28 @@ class CardsDB:
             raise MissingSummary
         if card.owner is None:
             card.owner = ""
-        card_id = self._db.create(card.to_dict())
+        card.depends_on = self._check_dependencies(card.depends_on or [])
+        card_id = self._db.create(card.stored_dict())
         self._db.update(card_id, {"id": card_id})
         return card_id
 
     def get_card(self, card_id: int) -> Card:
         """Return a card with a matching id."""
         db_item = self._db.read(card_id)
-        if db_item is not None:
-            return Card.from_dict(db_item)
-        else:
+        if db_item is None:
             raise InvalidCardId(card_id)
+        card = Card.from_dict(db_item)
+        self._set_waiting_on([card], {n: self._db.read(n) for n in card.depends_on})
+        return card
 
     def list_cards(self, owner=None, state=None, search=None):
         """Return a list of cards, optionally only those matching search text (see Card.matches)."""
         state = OLD_STATES.get(state, state)
+        everything = [Card.from_dict(t) for t in self._db.read_all()]
+        self._set_waiting_on(everything, {card.id: card.to_dict() for card in everything})
         return [
             card
-            for card in (Card.from_dict(t) for t in self._db.read_all())
+            for card in everything
             if (owner is None or card.owner == owner)
             and (state is None or card.state == state)
             and (not search or card.matches(search))
@@ -124,8 +148,12 @@ class CardsDB:
 
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications."""
+        if card_mods.depends_on is not None:
+            if self._db.read(card_id) is None:
+                raise InvalidCardId(card_id)
+            card_mods.depends_on = self._check_dependencies(card_mods.depends_on, card_id)
         try:
-            self._db.update(card_id, card_mods.to_dict())
+            self._db.update(card_id, card_mods.stored_dict())
             if card_mods.priority is not None:
                 self._db.update(card_id, {"later": False})  # the pre-3.2 flag, see Card.from_dict
         except KeyError as exc:
@@ -159,6 +187,50 @@ class CardsDB:
             self._db.delete(card_id)
         except KeyError as exc:
             raise InvalidCardId(card_id) from exc
+        # A deleted local card is gone for good, so cards that depended on it no longer do.
+        for item in self._db.read_all():
+            if card_id in (item.get("depends_on") or []):
+                self._db.update(item.doc_id, {"depends_on": [n for n in item["depends_on"] if n != card_id]})
+
+    def _check_dependencies(self, numbers: list[int], card_id: int | None = None) -> list[int]:
+        """The numbers, sorted and without repeats, once checked: every card exists, and card_id (None for a new
+        card) doesn't depend on itself, directly or through other cards. The messages match the web app's."""
+        numbers = sorted(set(numbers))
+        for number in numbers:
+            if self._db.read(number) is None:
+                raise InvalidDependency(f"There's no card {number}.")
+        if card_id is not None:
+            for number in numbers:
+                if number == card_id:
+                    raise InvalidDependency("A card can't depend on itself.")
+                if self._depends_on(number, card_id):
+                    raise InvalidDependency(
+                        f"Card {number} already depends on this card, directly or through other cards."
+                    )
+        return numbers
+
+    def _depends_on(self, card_id: int, target: int) -> bool:
+        """Whether card card_id depends on card target, directly or through other cards."""
+        seen: set[int] = set()
+        current = {card_id}
+        while current:
+            if target in current:
+                return True
+            seen |= current
+            current = {
+                n for i in current if (item := self._db.read(i)) for n in (item.get("depends_on") or [])
+            } - seen
+        return False
+
+    @staticmethod
+    def _set_waiting_on(the_cards: list[Card], items: dict) -> None:
+        """Fill in each card's waiting_on, from items: stored cards (dicts, or None if gone) by number."""
+        for card in the_cards:
+            if card.state == "done":
+                card.waiting_on = []
+                continue
+            states = {n: OLD_STATES.get(items[n]["state"], items[n]["state"]) for n in card.depends_on if items.get(n)}
+            card.waiting_on = [n for n in card.depends_on if n in states and states[n] != "done"]
 
     def delete_all(self) -> None:
         """Remove all cards from db."""

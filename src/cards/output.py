@@ -60,6 +60,8 @@ def card_to_json(card: Card) -> dict:
         "list": "later" if card.later else "sooner",
         "project": card.project,
         "details": card.details or None,
+        "depends_on": card.depends_on or [],
+        "waiting_on": card.waiting_on or [],
     }
 
 

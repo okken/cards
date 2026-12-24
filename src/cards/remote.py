@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__
-from .api import Card, CardsException, InvalidCardId, MissingSummary
+from .api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary
 
 __all__ = [
     "RemoteCardsDB",
@@ -108,6 +108,8 @@ class RemoteCardsDB:
             )
         if status == 400 and isinstance(payload, dict) and "summary" in payload:
             raise MissingSummary
+        if status == 400 and isinstance(payload, dict) and "depends_on" in payload:
+            raise InvalidDependency(_message(payload["depends_on"]))
         if status == 400 and isinstance(payload, dict) and "project" in payload:
             raise RemoteError(_message(payload["project"]))
         if status == 400 and isinstance(payload, dict) and "text" in payload:
@@ -150,6 +152,9 @@ class RemoteCardsDB:
             priority=None if data.get("priority", "normal") == "normal" else data["priority"],
             id=data["id"],
             project=data.get("project"),
+            # Web apps from before 21-Dec-2026 have no dependencies.
+            depends_on=data.get("depends_on", []),
+            waiting_on=data.get("waiting_on", []),
         )
 
     # --- CardsDB interface ----------------------------------------------------------
@@ -165,11 +170,14 @@ class RemoteCardsDB:
             body["details"] = card.details
         if card.priority:
             body["priority"] = card.priority
+        if card.depends_on:
+            body["depends_on"] = card.depends_on
         project = card.project or (self._project if self._project != "all" else None)
         if project:
             body["project"] = project
         status, payload = self._request("POST", body=body)
         self._check(status, payload, owner=card.owner)
+        _check_has_dependencies(body, payload, payload["id"])
         return payload["id"]
 
     def get_card(self, card_id: int) -> Card:
@@ -210,9 +218,10 @@ class RemoteCardsDB:
 
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications."""
-        body = {k: v for k, v in card_mods.to_dict().items() if v is not None and k != "id"}
+        body = {k: v for k, v in card_mods.to_dict().items() if v is not None and k not in ("id", "waiting_on")}
         status, payload = self._request("PATCH", f"{card_id}/", body=body)
         self._check(status, payload, card_id, owner=body.get("owner", ""))
+        _check_has_dependencies(body, payload, card_id)
 
     def start(self, card_id: int):
         """Set a card state to 'in prog'."""
@@ -287,6 +296,16 @@ class RemoteCardsDB:
 
     def path(self):
         return f"{self._url} (team: {self._team})"
+
+
+def _check_has_dependencies(body: dict, payload, card_id: int) -> None:
+    """Web apps from before 21-Dec-2026 ignore depends_on (and save the rest), so say so rather than drop it
+    without a word."""
+    if "depends_on" in body and "depends_on" not in payload:
+        raise RemoteError(
+            f"Card {card_id} was saved, but without its dependencies: this web app doesn't have them yet"
+            " (they need a web app version from 21-Dec-2026 or later)."
+        )
 
 
 def _message(errors) -> str:

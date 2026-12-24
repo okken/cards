@@ -1,5 +1,6 @@
 """Command Line Interface (CLI) for cards project."""
 import os
+import re
 import sys
 from io import StringIO
 import pathlib
@@ -29,6 +30,8 @@ class Priority(str, Enum):
 
 PRIORITY_HELP = "high, normal or later. High cards are listed first; later cards are on the Later list."
 LATER_HELP = "Same as -P later: put the card on the Later list."
+DEPENDS_ON_HELP = "Cards that must be done first, like 3,4."
+UPDATE_DEPENDS_ON_HELP = "Replace the cards that must be done first, like 3,4. none clears them."
 JSON_OPTION = typer.Option(
     False, "--json", envvar="CARDS_JSON", help="Print JSON, for scripts and agents. CARDS_JSON=1 turns it on."
 )
@@ -41,6 +44,23 @@ def priority_value(priority: Optional[Priority], later: bool) -> Optional[str]:
             fail("usage", f"--later is the same as -P later, so it can't go with -P {priority.value}.")
         return Priority.later.value
     return priority.value if priority else None
+
+
+def dependency_numbers(values: Optional[List[str]]) -> Optional[List[int]]:
+    """--depends-on values as card numbers, from "3,4", "3 4", "#3" or the option repeated.
+    None if it wasn't used; [] for "none" (or ""), which clears them."""
+    if not values:
+        return None
+    words = [word for value in values for word in re.split(r"[\s,]+", value) if word]
+    if words in ([], ["none"]):
+        return []
+    numbers = []
+    for word in words:
+        number = word.removeprefix("#")
+        if not re.fullmatch(r"[0-9]{1,9}", number) or int(number) == 0:
+            fail("usage", f"--depends-on takes card numbers, like 3,4 (or none), not {word!r}.")
+        numbers.append(int(number))
+    return numbers
 
 
 def read_text_file(path: str) -> str:
@@ -96,12 +116,14 @@ def add(
     details_file: Optional[str] = typer.Option(
         None, "--details-file", help="Read the card's details from a file, or from stdin with -."
     ),
+    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Add a card to db."""
     use_json(json_out)
     summary_str = " ".join(summary) if summary else None
     priority_str = priority_value(priority, later)
+    dependencies = dependency_numbers(depends_on)
     only_one(**{"-d": with_details, "--details-text": details_text, "--details-file": details_file})
     details = details_text or None
     if details_file is not None:
@@ -120,6 +142,7 @@ def add(
                     state="todo",
                     details=details,
                     priority=priority_str if priority_str != Priority.normal.value else None,
+                    depends_on=dependencies,
                 )
             ),
         )
@@ -248,6 +271,7 @@ def print_cards(db, the_cards, show_list=False):
     shown_priorities = [t.priority if t.priority != "later" else "" for t in the_cards]
     show_priority = any(shown_priorities)
     show_owner = any(t.owner for t in the_cards)
+    show_waiting = any(t.waiting_on for t in the_cards)
     listed_project = getattr(db, "listed_project", None)
     all_projects = isinstance(db, RemoteCardsDB) and listed_project is None
     if listed_project:
@@ -263,6 +287,8 @@ def print_cards(db, the_cards, show_list=False):
         table.add_column("project")
     if show_list:
         table.add_column("list")
+    if show_waiting:
+        table.add_column("waiting on")
     table.add_column("summary")
     for t, shown_priority in zip(the_cards, shown_priorities):
         owner = [t.owner or ""] if show_owner else []
@@ -270,6 +296,8 @@ def print_cards(db, the_cards, show_list=False):
         extra = [t.project or ""] if all_projects else []
         if show_list:
             extra.append("later" if t.later else "sooner")
+        if show_waiting:
+            extra.append(", ".join(str(n) for n in t.waiting_on or []))
         priority = [shown_priority] if show_priority else []
         table.add_row(str(t.id), t.state, *priority, *owner, *extra, summary)
     out = StringIO()
@@ -290,11 +318,13 @@ def update(
     priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
     later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
     state: Optional[str] = typer.Option(None, "--state", help="todo, in prog, parked or done."),
+    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=UPDATE_DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Modify a card in db with given id with new info."""
     use_json(json_out)
     summary_str = " ".join(summary) if summary else None
+    dependencies = dependency_numbers(depends_on)
     if state is not None:
         state = cards.api.OLD_STATES.get(state, state)
         if state not in cards.STATES:
@@ -311,6 +341,7 @@ def update(
                     state=state,
                     project=project,
                     priority=priority_str,
+                    depends_on=dependencies,
                 ),
             ),
         )
@@ -401,6 +432,11 @@ def details(
             return
         print(f"{card.id}: {card.summary}")
         print()
+        if card.depends_on:
+            print("Depends on:")
+            for number in card.depends_on:
+                print(f"  {dependency_line(db, number)}")
+            print()
         print(card.details if card.details else "(no details)")
         if comments:
             print()
@@ -411,6 +447,15 @@ def details(
                 print(f"  {author}, {local_time(c['created_at'])}:")
                 for line in c["text"].splitlines():
                     print(f"    {line}")
+
+
+def dependency_line(db, number: int) -> str:
+    """A card that another depends on, as "3: summary (state)"."""
+    try:
+        dependency = db.get_card(number)
+    except cards.InvalidCardId:
+        return f"{number}: (can't be read)"
+    return f"{number}: {dependency.summary} ({dependency.state})"
 
 
 @app.command()
@@ -592,6 +637,8 @@ def cards_db(project=None):
         owner_not_found(exc)
     except cards.MissingSummary:
         fail("error", "A card needs a summary.")
+    except cards.InvalidDependency as exc:
+        fail("error", str(exc))
     except RemoteError as exc:
         fail(exc.code, str(exc))
     finally:

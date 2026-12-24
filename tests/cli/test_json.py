@@ -53,6 +53,8 @@ def test_add_returns_the_card(cards_db):
             "list": "sooner",
             "project": None,
             "details": None,
+            "depends_on": [],
+            "waiting_on": [],
         }
     }
     assert cards_db.get_card(1).summary == "fix the login page"
