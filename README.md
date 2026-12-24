@@ -270,6 +270,29 @@ details without an editor:
 `--append` adds a blank line and the text, which is handy for local cards, which have no
 comments.
 
+Using cards as an MCP server
+----------------------------
+
+Agents that prefer tools to a command line can use cards through MCP. `cards mcp` runs an
+MCP server on stdin and stdout; it needs nothing beyond cards itself. Add it to your
+agent with the same settings the CLI uses. For Claude Code:
+
+    $ claude mcp add --env CARDS_PROJECT=myproject cards -- cards mcp
+
+Or in an MCP client's JSON config:
+
+    {"mcpServers": {"cards": {"command": "cards", "args": ["mcp"],
+                              "env": {"CARDS_PROJECT": "myproject"}}}}
+
+It uses the web app when `CARDS_URL`, `CARDS_TEAM` and `CARDS_API_KEY` are set, and the
+local database (`CARDS_DB_DIR`) otherwise. Some MCP clients don't pass their own
+environment on to the servers they start, so put the settings in the server's `env`.
+
+The tools match the CLI's commands: `list`, `search`, `details`, `add`, `update`, `start`,
+`park`, `finish`, `comment` and `projects`. They return the same JSON as `--json`, and
+errors come back with the same codes. There's no `delete` tool, on purpose: deleting stays
+with people.
+
 Learning pytest with cards
 --------------------------
 
