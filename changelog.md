@@ -67,6 +67,9 @@ TEMPLATE_END
   has `depends_on` and `waiting_on`. Local cards get them too; deleting a local card removes
   it from the cards that depended on it. With the web app, this needs a web app version from
   21-Dec-2026 or later; older ones save the card and the CLI says the dependencies were left out.
+- `cards finish N --remove-links` finishes a card that's still waiting on cards that aren't done,
+  taking off the links to them. The web app refuses to finish such a card without it, and the
+  CLI's error says so.
 
 ### Changed
 

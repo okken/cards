@@ -88,3 +88,34 @@ def test_remote_db_reads_and_writes_dependencies(remote_db):
 def test_to_card_without_dependency_fields():
     card = RemoteCardsDB._to_card({"id": 1, "summary": "old", "state": "todo"})
     assert (card.depends_on, card.waiting_on) == ([], [])
+
+
+def test_finishing_a_waiting_card_is_refused(remote_env):
+    """The web app won't finish a card still waiting on open cards; the CLI says how to."""
+    add_three()
+    run("update 3 --depends-on 1,2")
+    run("finish 1")
+    message = "Card 3 is still waiting on 2. Remove those links to finish it."
+    hint = "To do that and finish it: cards finish 3 --remove-links"
+    for command in ("finish 3", "update 3 --state done"):
+        code, out, _ = run(command)
+        assert (code, out) == (1, f"Error: {message} {hint}\n")
+    code, out, err = run("finish 3 --json")
+    assert (code, out) == (1, "")
+    assert json.loads(err)["error"]["message"] == f"{message} {hint}"
+    assert remote_env.cards[3]["state"] == "todo"
+
+
+def test_finish_remove_links(remote_env):
+    add_three()
+    run("update 3 --depends-on 1,2")
+    run("finish 1")
+    card = card_json("finish 3 --remove-links --json")
+    assert (card["state"], card["depends_on"], card["waiting_on"]) == ("done", [1], [])
+    assert remote_env.requests[-2][3] == {"remove_links": True}
+
+
+def test_finish_without_remove_links_sends_no_body(remote_env):
+    run("add foo")
+    run("finish 1")
+    assert remote_env.requests[-1][3] is None

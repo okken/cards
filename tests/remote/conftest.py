@@ -72,6 +72,12 @@ class FakeCardsAPI:
                 return None, {"depends_on": ["A card can't depend on itself."]}
         return sorted(numbers), None
 
+    @staticmethod
+    def _still_waiting(number, waiting):
+        """The web app's message for finishing a card that's still waiting on open cards."""
+        numbers = ", ".join(str(n) for n in waiting)
+        return f"Card {number} is still waiting on {numbers}. Remove those links to finish it."
+
     def _data(self, number):
         card = self.cards[number]
         owner = card["owner"]
@@ -212,6 +218,11 @@ class FakeCardsAPI:
         number = int(number_str)
         if number not in self.cards:
             return 404, {"detail": "Not found."}
+        if action == "finish" and method == "POST" and self.has_dependencies:
+            waiting = self._data(number)["waiting_on"]
+            if waiting and not (body or {}).get("remove_links"):
+                return 400, {"remove_links": [self._still_waiting(number, waiting)]}
+            self.cards[number]["depends_on"] = [n for n in self.cards[number].get("depends_on", []) if n not in waiting]
         if action in ("start", "park", "finish") and method == "POST":
             self.cards[number]["state"] = {"start": "in prog", "park": "parked", "finish": "done"}[action]
             return 200, self._data(number)
@@ -230,6 +241,11 @@ class FakeCardsAPI:
                 if error:
                     return 400, error
                 body = {**body, "project": project}
+            if body.get("state") == "done" and self.has_dependencies:
+                kept = body.get("depends_on", self.cards[number].get("depends_on", []))
+                waiting = [n for n in kept if n in self.cards and self.cards[n]["state"] != "done"]
+                if waiting:
+                    return 400, {"state": [self._still_waiting(number, waiting)]}
             if "depends_on" in body:
                 if not self.has_dependencies:
                     body = {k: v for k, v in body.items() if k != "depends_on"}

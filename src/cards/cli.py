@@ -470,9 +470,15 @@ def comment(card_id: int, text: List[str], json_out: bool = JSON_OPTION):
 
 
 @app.command()
-def finish(card_id: int, json_out: bool = JSON_OPTION):
+def finish(
+    card_id: int,
+    remove_links: bool = typer.Option(
+        False, "--remove-links", help="If it's still waiting on cards that aren't done, stop depending on them."
+    ),
+    json_out: bool = JSON_OPTION,
+):
     """Set a card state to 'done'."""
-    change_card(card_id, json_out, lambda db, i: db.finish(i))
+    change_card(card_id, json_out, lambda db, i: db.finish(i, remove_links=remove_links))
 
 
 @app.command("later")
@@ -639,6 +645,8 @@ def cards_db(project=None):
         fail("error", "A card needs a summary.")
     except cards.InvalidDependency as exc:
         fail("error", str(exc))
+    except cards.StillWaiting as exc:
+        fail("error", f"{exc} To do that and finish it: cards finish {exc.card_id} --remove-links")
     except RemoteError as exc:
         fail(exc.code, str(exc))
     finally:
