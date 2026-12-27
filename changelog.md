@@ -61,6 +61,8 @@ TEMPLATE_END
   as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
 - `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+- `cards agent-guide` prints an AGENTS.md section that teaches coding agents to use cards.
+  `--write PATH` puts it in a file, replacing an earlier guide there or adding it at the end.
 
 ### Changed
 
