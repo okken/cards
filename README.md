@@ -254,8 +254,8 @@ everything it does looks like you did it.
     export CARDS_API_KEY=<the agent's API key>
     export CARDS_PROJECT=<this project's name on the web app>
 
-Check it with `cards config`, then `cards list`. With no `CARDS_URL`, cards uses the local
-file, which you and the agent can share on one machine.
+Check it with `cards config`, then `cards list`. To skip the web app, see "Without the web
+app" below.
 
 **4. Teach the agent** by putting the cards guide in the project's `AGENTS.md` (or
 `CLAUDE.md`):
@@ -280,6 +280,22 @@ guide, but having both does no harm.
 When it needs you, it hands the card to you with a note. `cards waiting` (or Waiting on me
 in the web app) lists those cards. To answer, hand it back:
 `cards handoff N --to <agent> --todo -m "..."`.
+
+**Without the web app.** An agent can use cards with just the local file, with no account or
+API key: leave out step 2 and the settings in step 3, or set `CARDS_DB_DIR` to keep the
+project's cards in their own folder. You and the agent share the file on one machine. There
+are no team members, so owners are plain names, and `me` means no one. Give both names to
+the guide, and use names when you claim and hand off:
+
+    $ cards agent-guide --write AGENTS.md --agent claude --developer brian
+    $ cards next --claim -o claude
+    $ cards handoff 3 --to brian -m "Which one, A or B?"
+    $ cards waiting -o brian
+
+Handoff notes go into the card's details, since local cards have no comments, and
+`cards waiting` without `-o` lists everyone's. Comments, projects, the phone and web views,
+and handoff emails need the web app. So does running several agents at once: locally, two
+claims at the same moment can get the same card.
 
 Using cards from scripts and agents
 -----------------------------------
