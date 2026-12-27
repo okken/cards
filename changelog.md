@@ -69,6 +69,7 @@ TEMPLATE_END
     waiting on them. `--message-file PATH` (`-` for stdin) reads a longer note.
   - With the web app, the note is added as a comment; on a local file, to the details.
   - Needs a web app version from 26-Dec-2026 or later.
+  - See "Handing cards between agents and people" in the README.
 - `cards waiting` lists cards handed over and waiting on their owner.
   - An agent runs it at the start of a session to find the answers to its questions; a
     developer runs it to see what agents are asking for.
@@ -76,6 +77,7 @@ TEMPLATE_END
     someone else's, `-p PROJECT` for one project.
   - `cards list --waiting` (`-w`) filters a normal list the same way.
   - `cards details N` shows the latest handoff above the comments.
+  - See "Handing cards between agents and people" in the README.
 - Dependencies: a card can depend on cards that must be done first.
   - So the order of work is written down, and agents don't start what isn't ready.
   - `cards add --depends-on 3,4` and `cards update N --depends-on 3,4` (`none` clears them).
@@ -83,9 +85,11 @@ TEMPLATE_END
   - Local cards get them too; deleting a local card removes it from the cards that depended on it.
   - Needs a web app version from 21-Dec-2026 or later; older ones save the card and the CLI
     says the dependencies were left out.
+  - See "Usage" in the README.
 - `cards finish N --remove-links` finishes a card that's still waiting on unfinished cards.
   - The web app refuses to finish such a card otherwise, and the CLI's error says to use this.
   - It takes off the links to the unfinished cards.
+  - See "Usage" in the README.
 - `cards next` shows the card to pick up next, and `cards next --claim` takes it.
   - So an agent can find work by itself: the top to-do card that's yours or no one's and isn't
     waiting on other cards.
@@ -95,6 +99,7 @@ TEMPLATE_END
     says who is picking up, and `--claim` needs it.
   - `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
   - Needs a web app version from 26-Dec-2026 or later.
+  - See "Picking up work" in "Using cards from scripts and agents" in the README.
 - `cards agent-guide` prints a section for AGENTS.md (or CLAUDE.md) that teaches a coding agent
   to use cards.
   - It covers the rules (`--json`, no prompts), what to check at the start of a session, and
@@ -102,12 +107,16 @@ TEMPLATE_END
   - `--write PATH` puts it in the file, replacing an earlier guide there or adding it at the end.
   - `--agent NAME` makes it check what's waiting on that owner name, and `--developer NAME`
     sets who the agent hands cards to (`me` by default).
+  - See "Teaching an agent to use cards" in "Using cards from scripts and agents" in the README.
 - `cards mcp` runs an MCP server, so agents can use cards as tools.
   - For agents that work better with tools than with a command line.
   - Tools: list, search, details, add, update, start, park, finish, next, waiting, handoff,
     comment and projects, with the same options as the CLI's commands.
   - No new dependencies.
+  - See "Using cards as an MCP server" in the README.
 - Card JSON gains `depends_on`, `waiting_on`, `waiting_on_owner` and `handoff`.
+  - See "Using cards from scripts and agents" and "Handing cards between agents and people"
+    in the README.
 
 ### Changed
 

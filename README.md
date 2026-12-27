@@ -133,6 +133,11 @@ with their state:
 A card can't depend on itself, or on a card that already depends on it. Dependencies can be
 in any project. With the web app they need a web app version from 21-Dec-2026 or later.
 
+The web app won't finish a card that's still waiting on cards that aren't done. To finish it
+anyway, taking off the links to those cards:
+
+    $ cards finish 6 --remove-links
+
     $ cards --help
 
      Usage: cards [OPTIONS] [COMMAND] [ARGS]...
