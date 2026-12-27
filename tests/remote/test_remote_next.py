@@ -73,7 +73,7 @@ def test_old_web_app(remote_env):
     run("add one")
     code, out, err = run("next --claim --json")
     assert (code, out) == (1, "")
-    assert "24-Dec-2026" in json.loads(err)["error"]["message"]
+    assert "26-Dec-2026" in json.loads(err)["error"]["message"]
 
 
 def test_unknown_team(remote_env, monkeypatch):

@@ -273,7 +273,7 @@ class RemoteCardsDB:
         if status == 404 and not isinstance(payload, dict):
             # The team's API answers in JSON, so a page that isn't JSON means the route isn't there.
             raise RemoteError(
-                "This web app doesn't have `cards next` yet (it needs a web app version from 24-Dec-2026 or later)."
+                "This web app doesn't have `cards next` yet (it needs a web app version from 26-Dec-2026 or later)."
             )
         self._check(status, payload)
         return self._to_card(payload)

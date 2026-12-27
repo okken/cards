@@ -30,7 +30,7 @@ class FakeCardsAPI:
         self.requests = []
         self.projects = ["General"]  # the first is the default
         self.has_dependencies = True  # False acts like a web app from before 21-Dec-2026
-        self.has_next = True  # False acts like a web app from before 24-Dec-2026 (no next/ or claim/)
+        self.has_next = True  # False acts like a web app from before 26-Dec-2026 (no next/ or claim/)
 
     def _project(self, text):
         """(project name, error) for a project name, "" for the default."""

@@ -133,6 +133,11 @@ with their state:
 A card can't depend on itself, or on a card that already depends on it. Dependencies can be
 in any project. With the web app they need a web app version from 21-Dec-2026 or later.
 
+The web app won't finish a card that's still waiting on cards that aren't done. To finish it
+anyway, taking off the links to those cards:
+
+    $ cards finish 6 --remove-links
+
     $ cards --help
 
      Usage: cards [OPTIONS] [COMMAND] [ARGS]...
@@ -231,6 +236,72 @@ Listing and adding use the team's default project, unless you pick one with
 Projects are managed on the web app's Projects page too. They don't exist for
 local-file cards.
 
+Setting up a project for agents
+-------------------------------
+
+To have a coding agent like Claude Code track its work in cards, do this once per code
+project. The sections after this one explain each part.
+
+**1. Install cards** where the agent runs (see Installing): `uv tool install cards`.
+
+**2. Give the agent its own member** (web app). A team admin adds the agent on the web
+app as a member with *This is an AI agent* ticked, then makes it an API key from its member
+page. The cards it adds and changes, and its comments, then show its name instead of yours.
+The web app's [setting up an agent](https://cards.pythontest.com/guide/cli/#agents) guide
+has the details. You can skip this and let the agent use your own API key, but then
+everything it does looks like you did it.
+
+**3. Point cards at the team and project** in the project's environment, for example in an
+`.envrc` for [direnv](https://direnv.net/). Keep the API key out of git:
+
+    export CARDS_URL=https://cards.pythontest.com
+    export CARDS_TEAM=<team slug>
+    export CARDS_API_KEY=<the agent's API key>
+    export CARDS_PROJECT=<this project's name on the web app>
+
+Check it with `cards config`, then `cards list`. To skip the web app, see "Without the web
+app" below.
+
+**4. Teach the agent** by putting the cards guide in the project's `AGENTS.md` (or
+`CLAUDE.md`):
+
+    $ cards agent-guide --write AGENTS.md --developer you@example.com
+
+With the agent's own API key, `me` is the agent, so `--developer` says who it hands cards to:
+your email or name on the team. With your own API key, leave `--developer` out and give
+`--agent NAME` instead, the owner name you hand cards back to the agent as. Commit
+AGENTS.md, and run the command again after upgrading cards to update the section.
+
+**5. Or connect cards as an MCP server**, for agents that work better with tools than a
+command line. Give it the same settings, since some clients don't pass their environment on:
+
+    $ claude mcp add --env CARDS_URL=https://cards.pythontest.com --env CARDS_TEAM=<team slug> \
+        --env CARDS_API_KEY=<the agent's API key> --env CARDS_PROJECT=<project> cards -- cards mcp
+
+The MCP server tells the agent how to use its tools, so it doesn't need the AGENTS.md
+guide, but having both does no harm.
+
+**6. Work with it.** Add cards for the agent, or let it pick up work with `cards next --claim`.
+When it needs you, it hands the card to you with a note. `cards waiting` (or Waiting on me
+in the web app) lists those cards. To answer, hand it back:
+`cards handoff N --to <agent> --todo -m "..."`.
+
+**Without the web app.** An agent can use cards with just the local file, with no account or
+API key: leave out step 2 and the settings in step 3, or set `CARDS_DB_DIR` to keep the
+project's cards in their own folder. You and the agent share the file on one machine. There
+are no team members, so owners are plain names, and `me` means no one. Give both names to
+the guide, and use names when you claim and hand off:
+
+    $ cards agent-guide --write AGENTS.md --agent claude --developer brian
+    $ cards next --claim -o claude
+    $ cards handoff 3 --to brian -m "Which one, A or B?"
+    $ cards waiting -o brian
+
+Handoff notes go into the card's details, since local cards have no comments, and
+`cards waiting` without `-o` lists everyone's. Comments, projects, the phone and web views,
+and handoff emails need the web app. So does running several agents at once: locally, two
+claims at the same moment can get the same card.
+
 Using cards from scripts and agents
 -----------------------------------
 
@@ -308,7 +379,7 @@ order). `cards next --claim` starts that card and makes you its owner in one ste
     {"card": {"id": 7, "summary": "fix the login page", "state": "in prog", "owner": "Brian Okken", ...}}
 
 With the web app, several agents can claim at the same time and each gets a different card.
-It needs a web app version from 24-Dec-2026 or later. When there's nothing to pick up,
+It needs a web app version from 26-Dec-2026 or later. When there's nothing to pick up,
 `--json` prints `{"card": null}` and the exit code is still 0. `--later` or `--all` picks from
 the Later list or both, and `-p` from another project. On the local database, `-o NAME` says
 who is picking up (their own cards count too), and `--claim` needs it.
@@ -373,7 +444,7 @@ card off instead of stopping silently. With `--json`, every card has `waiting_on
 or null if it was never handed over.
 
 With the web app, the note is added as a comment and the card's Activity says who handed
-it to whom; handoff needs a web app version with handoff and Waiting on me, and cards says
+it to whom; handoff needs a web app version from 26-Dec-2026 or later, and cards says
 so if yours doesn't have it yet. On a local file, the note is added to the card's details
 instead, and `cards waiting` lists every waiting card unless you give `-o`.
 
