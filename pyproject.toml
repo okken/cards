@@ -30,6 +30,7 @@ test = [
     "tox-uv",
     "coverage",
     "pytest-cov",
+    "ruff",
 ]
 
 [project.urls]
