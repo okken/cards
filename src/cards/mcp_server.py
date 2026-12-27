@@ -361,7 +361,10 @@ TOOLS = {
                 "project": _string("Move the card to this project (web app only)."),
                 "details": _string("New details, replacing the old ones. An empty string clears them."),
                 "append_details": _string("Text to add to the end of the details."),
-                "depends_on": {**DEPENDS_ON, "description": "Replaces the cards that must be done first; [] clears them."},
+                "depends_on": {
+                    **DEPENDS_ON,
+                    "description": "Replaces the cards that must be done first; [] clears them.",
+                },
             },
             required=("card_id",),
         ),
