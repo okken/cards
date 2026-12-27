@@ -231,6 +231,56 @@ Listing and adding use the team's default project, unless you pick one with
 Projects are managed on the web app's Projects page too. They don't exist for
 local-file cards.
 
+Setting up a project for agents
+-------------------------------
+
+To have a coding agent like Claude Code track its work in cards, do this once per code
+project. The sections after this one explain each part.
+
+**1. Install cards** where the agent runs (see Installing): `uv tool install cards`.
+
+**2. Give the agent its own member** (web app). A team admin adds the agent on the web
+app as a member with *This is an AI agent* ticked, then makes it an API key from its member
+page. The cards it adds and changes, and its comments, then show its name instead of yours.
+The web app's [setting up an agent](https://cards.pythontest.com/guide/cli/#agents) guide
+has the details. You can skip this and let the agent use your own API key, but then
+everything it does looks like you did it.
+
+**3. Point cards at the team and project** in the project's environment, for example in an
+`.envrc` for [direnv](https://direnv.net/). Keep the API key out of git:
+
+    export CARDS_URL=https://cards.pythontest.com
+    export CARDS_TEAM=<team slug>
+    export CARDS_API_KEY=<the agent's API key>
+    export CARDS_PROJECT=<this project's name on the web app>
+
+Check it with `cards config`, then `cards list`. With no `CARDS_URL`, cards uses the local
+file, which you and the agent can share on one machine.
+
+**4. Teach the agent** by putting the cards guide in the project's `AGENTS.md` (or
+`CLAUDE.md`):
+
+    $ cards agent-guide --write AGENTS.md --developer you@example.com
+
+With the agent's own API key, `me` is the agent, so `--developer` says who it hands cards to:
+your email or name on the team. With your own API key, leave `--developer` out and give
+`--agent NAME` instead, the owner name you hand cards back to the agent as. Commit
+AGENTS.md, and run the command again after upgrading cards to update the section.
+
+**5. Or connect cards as an MCP server**, for agents that work better with tools than a
+command line. Give it the same settings, since some clients don't pass their environment on:
+
+    $ claude mcp add --env CARDS_URL=https://cards.pythontest.com --env CARDS_TEAM=<team slug> \
+        --env CARDS_API_KEY=<the agent's API key> --env CARDS_PROJECT=<project> cards -- cards mcp
+
+The MCP server tells the agent how to use its tools, so it doesn't need the AGENTS.md
+guide, but having both does no harm.
+
+**6. Work with it.** Add cards for the agent, or let it pick up work with `cards next --claim`.
+When it needs you, it hands the card to you with a note. `cards waiting` (or Waiting on me
+in the web app) lists those cards. To answer, hand it back:
+`cards handoff N --to <agent> --todo -m "..."`.
+
 Using cards from scripts and agents
 -----------------------------------
 

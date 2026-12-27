@@ -54,8 +54,8 @@ TEMPLATE_END
 - cards for a developer working with coding agents: hand a card to someone with a note and
   see what's waiting on you, cards that depend on other cards, `cards next --claim` to pick
   up work, `cards agent-guide` to teach an agent all this, and `cards mcp` for agents that
-  use tools. See "Handing cards between agents and people" and "Using cards as an MCP
-  server" in the README. With the web app, each needs a web app version that has it; the
+  use tools. See "Setting up a project for agents" in the README for the steps, and the
+  sections after it for each part. With the web app, each needs a web app version that has it; the
   entries below say which.
 
 ### Added
