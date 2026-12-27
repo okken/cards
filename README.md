@@ -313,6 +313,30 @@ It needs a web app version from 24-Dec-2026 or later. When there's nothing to pi
 the Later list or both, and `-p` from another project. On the local database, `-o NAME` says
 who is picking up (their own cards count too), and `--claim` needs it.
 
+Using cards as an MCP server
+----------------------------
+
+Agents that prefer tools to a command line can use cards through MCP. `cards mcp` runs an
+MCP server on stdin and stdout; it needs nothing beyond cards itself. Add it to your
+agent with the same settings the CLI uses. For Claude Code:
+
+    $ claude mcp add --env CARDS_PROJECT=myproject cards -- cards mcp
+
+Or in an MCP client's JSON config:
+
+    {"mcpServers": {"cards": {"command": "cards", "args": ["mcp"],
+                              "env": {"CARDS_PROJECT": "myproject"}}}}
+
+It uses the web app when `CARDS_URL`, `CARDS_TEAM` and `CARDS_API_KEY` are set, and the
+local database (`CARDS_DB_DIR`) otherwise. Some MCP clients don't pass their own
+environment on to the servers they start, so put the settings in the server's `env`.
+
+The tools match the CLI's commands: `list`, `search`, `details`, `add`, `update`, `start`,
+`park`, `finish`, `next`, `comment` and `projects`. They return the same JSON as `--json`, and
+errors come back with the same codes. `add` and `update` take `depends_on` (a list of card
+numbers), `finish` takes `remove_links`, and `next` takes `claim`, as the CLI's options do.
+There's no `delete` tool, on purpose: deleting stays with people.
+
 Learning pytest with cards
 --------------------------
 
