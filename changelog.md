@@ -65,6 +65,7 @@ TEMPLATE_END
 - `cards list --waiting` (`-w`), and `cards --waiting`.
 - `cards details N` shows the latest handoff above the comments.
 - Card JSON gains `waiting_on_owner` and `handoff`.
+- The MCP server gains `waiting` and `handoff` tools, and `list` takes `waiting`.
 
 ### Changed
 

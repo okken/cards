@@ -76,7 +76,8 @@ def test_ping(server):
 def test_tools_list(server):
     tools = request(server, "tools/list")["result"]["tools"]
     assert [t["name"] for t in tools] == [
-        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "comment", "projects",
+        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "waiting", "handoff",
+        "comment", "projects",
     ]
     for tool in tools:
         assert tool["description"]
@@ -376,6 +377,36 @@ def test_claim_needs_an_owner_locally(server, cards_db):
     assert cards_db.get_card(1).state == "todo"
 
 
+def test_handoff_and_waiting(server, cards_db):
+    cards_db.add_card(Card("pick an auth provider", owner="claude", state="in prog"))
+    cards_db.add_card(Card("just parked", owner="brian", state="parked"))
+    card = ok(server, "handoff", card_id=1, to="brian", note="Which one, A or B?")["card"]
+    assert (card["owner"], card["state"], card["waiting_on_owner"]) == ("brian", "parked", True)
+    assert card["handoff"]["note"] == "Which one, A or B?"
+    assert [c["id"] for c in ok(server, "waiting")["cards"]] == [1]
+    assert [c["id"] for c in ok(server, "waiting", owner="brian")["cards"]] == [1]
+    assert ok(server, "waiting", owner="anna")["cards"] == []
+    assert [c["id"] for c in ok(server, "list", state="parked", waiting=True)["cards"]] == [1]
+    ok(server, "start", card_id=1)
+    assert ok(server, "waiting")["cards"] == []
+
+
+def test_handoff_as_todo(server, cards_db):
+    cards_db.add_card(Card("x"))
+    assert ok(server, "handoff", card_id=1, to="claude", note="Use B.", todo=True)["card"]["state"] == "todo"
+
+
+def test_handoff_needs_a_note(server, cards_db):
+    cards_db.add_card(Card("x"))
+    assert error_of(server, "handoff", card_id=1, to="brian", note="  ")["code"] == "usage"
+    assert error_of(server, "handoff", card_id=1, to="brian")["message"] == "handoff needs note."
+    assert not cards_db.get_card(1).waiting_on_owner
+
+
+def test_waiting_project_needs_the_web_app(server, cards_db):
+    assert error_of(server, "waiting", project="docs")["message"] == "projects need the web app (set CARDS_URL)."
+
+
 # Checking arguments
 
 
@@ -431,5 +462,6 @@ def test_incomplete_web_app_setup(server, monkeypatch):
 
 def test_every_tool_is_tested():
     assert set(TOOLS) == {
-        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "comment", "projects",
+        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "waiting", "handoff",
+        "comment", "projects",
     }

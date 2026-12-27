@@ -332,9 +332,10 @@ local database (`CARDS_DB_DIR`) otherwise. Some MCP clients don't pass their own
 environment on to the servers they start, so put the settings in the server's `env`.
 
 The tools match the CLI's commands: `list`, `search`, `details`, `add`, `update`, `start`,
-`park`, `finish`, `next`, `comment` and `projects`. They return the same JSON as `--json`, and
-errors come back with the same codes. `add` and `update` take `depends_on` (a list of card
-numbers), `finish` takes `remove_links`, and `next` takes `claim`, as the CLI's options do.
+`park`, `finish`, `next`, `waiting`, `handoff`, `comment` and `projects`. They return the same
+JSON as `--json`, and errors come back with the same codes. `add` and `update` take
+`depends_on` (a list of card numbers), `finish` takes `remove_links`, `next` takes `claim`,
+`list` takes `waiting`, and `handoff` takes `to`, `note` and `todo`, as the CLI's options do.
 There's no `delete` tool, on purpose: deleting stays with people.
 
 Handing cards between agents and people

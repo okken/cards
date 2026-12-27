@@ -112,3 +112,33 @@ def test_next_and_claim(server):
 
 def test_next_owner_is_for_local_only(server):
     assert error_of(server, "next", owner="anna")["code"] == "usage"
+
+
+def test_handoff_and_waiting_in_every_project(server, remote_env):
+    remote_env.projects.append("docs")
+    ok(server, "add", summary="for me")
+    ok(server, "add", summary="for me in docs", project="docs")
+    ok(server, "add", summary="for anna")
+    card = ok(server, "handoff", card_id=1, to="me", note="Which one?")["card"]
+    assert (card["owner"], card["waiting_on_owner"]) == ("Brian Okken", True)
+    ok(server, "handoff", card_id=2, to="me", note="Docs question")
+    ok(server, "handoff", card_id=3, to="anna", note="Go ahead.", todo=True)
+    data = ok(server, "waiting")
+    assert [c["id"] for c in data["cards"]] == [1, 2]
+    assert remote_env.requests[-1][2] == {"project": "all", "owner": "me", "waiting": "true"}
+    assert [c["id"] for c in ok(server, "waiting", owner="anna")["cards"]] == [3]
+    assert [c["id"] for c in ok(server, "waiting", project="docs")["cards"]] == [2]
+
+
+def test_handoff_owner_not_found(server):
+    ok(server, "add", summary="x")
+    error = error_of(server, "handoff", card_id=1, to="ann", note="hi")
+    assert error["code"] == "owner_not_found"
+    assert {s["email"] for s in error["suggestions"]} == {"anna@example.com", "anne@example.com"}
+
+
+def test_older_web_app_waiting(server, remote_env):
+    remote_env.handoff_supported = False
+    ok(server, "add", summary="x", owner="me")
+    assert "handoff" in error_of(server, "waiting")["message"]
+    assert "handoff" in error_of(server, "handoff", card_id=1, to="me", note="hi")["message"]
