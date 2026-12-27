@@ -42,6 +42,7 @@ def test_teaches_the_two_habits():
     assert "`cards waiting --json`" in out
     assert "cards handoff N --to me -m" in out
     assert "don't stop silently" in out
+    assert "`cards list -o me --json` instead" in out  # for cards without `cards waiting`
 
 
 def test_teaches_agent_safe_use():
@@ -53,6 +54,7 @@ def test_teaches_agent_safe_use():
 def test_agent_and_developer_names():
     out = guide('agent-guide --agent Claude --developer "Brian Okken"')
     assert "`cards waiting -o Claude --json`" in out
+    assert "`cards list -o Claude --json` instead" in out
     assert 'cards handoff N --to "Brian Okken" -m' in out
 
 

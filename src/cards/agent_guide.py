@@ -63,6 +63,7 @@ it off with a note saying where you stopped.
 
 If `cards handoff` isn't there (cards older than 3.5.0), park the card instead and leave
 the note with `cards comment N "..."` (web app) or `cards details N --append "..."` (local).
+Without `cards waiting` either, start a session with `{mine}` instead.
 
 ### Exit codes
 
@@ -82,7 +83,8 @@ def guide_text(agent: Optional[str] = None, developer: str = "me") -> str:
     the owner of the API key, so an agent with its own key needs the developer's name.
     """
     waiting = f"cards waiting -o {_quote(agent)} --json" if agent else "cards waiting --json"
-    return _GUIDE.format(start=START, end=END, waiting=waiting, developer=_quote(developer))
+    mine = f"cards list -o {_quote(agent or 'me')} --json"
+    return _GUIDE.format(start=START, end=END, waiting=waiting, mine=mine, developer=_quote(developer))
 
 
 def _quote(name: str) -> str:
