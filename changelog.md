@@ -63,6 +63,15 @@ TEMPLATE_END
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
 - `cards agent-guide` prints an AGENTS.md section that teaches coding agents to use cards.
   `--write PATH` puts it in a file, replacing an earlier guide there or adding it at the end.
+- Dependencies, as in the web app: `cards add --depends-on 3,4` and `cards update N --depends-on 3,4`
+  (`none` clears them). `cards list` shows a "waiting on" column when a listed card waits on
+  cards that aren't done, `cards details` lists what a card depends on, and the `--json` card
+  has `depends_on` and `waiting_on`. Local cards get them too; deleting a local card removes
+  it from the cards that depended on it. With the web app, this needs a web app version from
+  21-Dec-2026 or later; older ones save the card and the CLI says the dependencies were left out.
+- `cards finish N --remove-links` finishes a card that's still waiting on cards that aren't done,
+  taking off the links to them. The web app refuses to finish such a card without it, and the
+  CLI's error says so.
 
 ### Changed
 

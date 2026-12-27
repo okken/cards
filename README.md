@@ -122,6 +122,17 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     $ cards update 3 --priority later   # same as: cards later 3
     $ cards list -P high
 
+A card can depend on other cards that must be done first. `cards list` then shows a
+"waiting on" column with the ones that aren't done yet, and `cards details` lists them all
+with their state:
+
+    $ cards add deploy --depends-on 4,5
+    $ cards update 6 --depends-on 4       # replaces what card 6 depends on
+    $ cards update 6 --depends-on none    # clears it
+
+A card can't depend on itself, or on a card that already depends on it. Dependencies can be
+in any project. With the web app they need a web app version from 21-Dec-2026 or later.
+
     $ cards --help
 
      Usage: cards [OPTIONS] [COMMAND] [ARGS]...
@@ -234,7 +245,9 @@ can learn the number of the card it just added:
     12
 
 Listing and searching print `{"project": ..., "cards": [...], "later_count": ...}`, where
-`later_count` counts the matching cards on the Later list that aren't shown. `details`
+`later_count` counts the matching cards on the Later list that aren't shown. Every card has
+`depends_on` (card numbers) and `waiting_on` (the ones not done yet, empty once the card is
+done itself). `details`
 adds the card's `comments`. `count`, `config`, `projects` and `version` print what you'd
 expect. The card's fields stay the same from 3.4.0 on: new ones may be added, but none
 renamed or removed.
