@@ -72,6 +72,12 @@ TEMPLATE_END
 - `cards finish N --remove-links` finishes a card that's still waiting on cards that aren't done,
   taking off the links to them. The web app refuses to finish such a card without it, and the
   CLI's error says so.
+- `cards next` shows the card to pick up next: the top to-do card that's yours or no one's and
+  isn't waiting on other cards, from the Sooner list (`--later` or `--all` for the others).
+  `cards next --claim` starts it and makes it yours in one step. With the web app, several
+  agents can claim at once and each gets a different card; this needs a web app version from
+  24-Dec-2026 or later. On the local database, `-o NAME` says who is picking up, and `--claim`
+  needs it. `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
 
 ### Changed
 
