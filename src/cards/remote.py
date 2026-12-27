@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__
-from .api import Card, CardsException, InvalidCardId, MissingSummary
+from .api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary, StillWaiting
 
 __all__ = [
     "RemoteCardsDB",
@@ -108,6 +108,12 @@ class RemoteCardsDB:
             )
         if status == 400 and isinstance(payload, dict) and "summary" in payload:
             raise MissingSummary
+        if status == 400 and isinstance(payload, dict) and "depends_on" in payload:
+            raise InvalidDependency(_message(payload["depends_on"]))
+        # Finishing a card still waiting on open cards: from the finish action, or a PATCH to done.
+        for key in ("remove_links", "state"):
+            if status == 400 and isinstance(payload, dict) and key in payload:
+                raise StillWaiting(_message(payload[key]), card_id)
         if status == 400 and isinstance(payload, dict) and "project" in payload:
             raise RemoteError(_message(payload["project"]))
         if status == 400 and isinstance(payload, dict) and "text" in payload:
@@ -116,6 +122,8 @@ class RemoteCardsDB:
             raise RemoteError(_message(payload["priority"]))
         if status == 400 and isinstance(payload, dict) and "name" in payload:
             raise RemoteError(_message(payload["name"]))
+        if status == 400 and isinstance(payload, dict) and "list" in payload:
+            raise RemoteError(_message(payload["list"]))
         raise RemoteError(f"Request failed ({status}): {payload}")
 
     def _team_not_found(self) -> str:
@@ -150,6 +158,9 @@ class RemoteCardsDB:
             priority=None if data.get("priority", "normal") == "normal" else data["priority"],
             id=data["id"],
             project=data.get("project"),
+            # Web apps from before 21-Dec-2026 have no dependencies.
+            depends_on=data.get("depends_on", []),
+            waiting_on=data.get("waiting_on", []),
         )
 
     # --- CardsDB interface ----------------------------------------------------------
@@ -165,11 +176,14 @@ class RemoteCardsDB:
             body["details"] = card.details
         if card.priority:
             body["priority"] = card.priority
+        if card.depends_on:
+            body["depends_on"] = card.depends_on
         project = card.project or (self._project if self._project != "all" else None)
         if project:
             body["project"] = project
         status, payload = self._request("POST", body=body)
         self._check(status, payload, owner=card.owner)
+        _check_has_dependencies(body, payload, payload["id"])
         return payload["id"]
 
     def get_card(self, card_id: int) -> Card:
@@ -208,11 +222,37 @@ class RemoteCardsDB:
         self._check(status, payload)
         return payload["count"]
 
+    def next_card(self, owner: str = "", card_list: str = "sooner") -> Card | None:
+        """The card to pick up next, or None, as the web app picks it (see CardsDB.next_card). It's for the API
+        key's member, so owner is ignored."""
+        return self._next("GET", "next/", card_list)
+
+    def claim_next(self, owner: str = "", card_list: str = "sooner") -> Card | None:
+        """Start the next card and make the API key's member its owner, in one step on the web app, which gives
+        each of several claims at the same time a different card. Returns it, or None. owner is ignored."""
+        return self._next("POST", "claim/", card_list)
+
+    def _next(self, method: str, path: str, card_list: str) -> Card | None:
+        params = {"list": card_list}
+        if self._project:
+            params["project"] = self._project
+        status, payload = self._request(method, path, params=params)
+        if status == 204:
+            return None
+        if status == 404 and not isinstance(payload, dict):
+            # The team's API answers in JSON, so a page that isn't JSON means the route isn't there.
+            raise RemoteError(
+                "This web app doesn't have `cards next` yet (it needs a web app version from 24-Dec-2026 or later)."
+            )
+        self._check(status, payload)
+        return self._to_card(payload)
+
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications."""
-        body = {k: v for k, v in card_mods.to_dict().items() if v is not None and k != "id"}
+        body = {k: v for k, v in card_mods.to_dict().items() if v is not None and k not in ("id", "waiting_on")}
         status, payload = self._request("PATCH", f"{card_id}/", body=body)
         self._check(status, payload, card_id, owner=body.get("owner", ""))
+        _check_has_dependencies(body, payload, card_id)
 
     def start(self, card_id: int):
         """Set a card state to 'in prog'."""
@@ -226,9 +266,11 @@ class RemoteCardsDB:
 
     pause = park  # the old name, before 3.3
 
-    def finish(self, card_id: int):
-        """Set a card state to 'done'."""
-        status, payload = self._request("POST", f"{card_id}/finish/")
+    def finish(self, card_id: int, remove_links: bool = False):
+        """Set a card state to 'done'. The web app refuses a card still waiting on open cards (StillWaiting),
+        unless remove_links takes the links to them off."""
+        body = {"remove_links": True} if remove_links else None
+        status, payload = self._request("POST", f"{card_id}/finish/", body=body)
         self._check(status, payload, card_id)
 
     def later(self, card_id: int):
@@ -287,6 +329,16 @@ class RemoteCardsDB:
 
     def path(self):
         return f"{self._url} (team: {self._team})"
+
+
+def _check_has_dependencies(body: dict, payload, card_id: int) -> None:
+    """Web apps from before 21-Dec-2026 ignore depends_on (and save the rest), so say so rather than drop it
+    without a word."""
+    if "depends_on" in body and "depends_on" not in payload:
+        raise RemoteError(
+            f"Card {card_id} was saved, but without its dependencies: this web app doesn't have them yet"
+            " (they need a web app version from 21-Dec-2026 or later)."
+        )
 
 
 def _message(errors) -> str:

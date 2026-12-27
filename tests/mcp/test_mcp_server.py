@@ -198,6 +198,8 @@ def test_add(server, cards_db):
             "list": "sooner",
             "project": None,
             "details": "Safari",
+            "depends_on": [],
+            "waiting_on": [],
         }
     }
 
