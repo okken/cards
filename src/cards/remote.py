@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__
-from .api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary
+from .api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary, StillWaiting
 
 __all__ = [
     "RemoteCardsDB",
@@ -110,6 +110,10 @@ class RemoteCardsDB:
             raise MissingSummary
         if status == 400 and isinstance(payload, dict) and "depends_on" in payload:
             raise InvalidDependency(_message(payload["depends_on"]))
+        # Finishing a card still waiting on open cards: from the finish action, or a PATCH to done.
+        for key in ("remove_links", "state"):
+            if status == 400 and isinstance(payload, dict) and key in payload:
+                raise StillWaiting(_message(payload[key]), card_id)
         if status == 400 and isinstance(payload, dict) and "project" in payload:
             raise RemoteError(_message(payload["project"]))
         if status == 400 and isinstance(payload, dict) and "text" in payload:
@@ -262,9 +266,11 @@ class RemoteCardsDB:
 
     pause = park  # the old name, before 3.3
 
-    def finish(self, card_id: int):
-        """Set a card state to 'done'."""
-        status, payload = self._request("POST", f"{card_id}/finish/")
+    def finish(self, card_id: int, remove_links: bool = False):
+        """Set a card state to 'done'. The web app refuses a card still waiting on open cards (StillWaiting),
+        unless remove_links takes the links to them off."""
+        body = {"remove_links": True} if remove_links else None
+        status, payload = self._request("POST", f"{card_id}/finish/", body=body)
         self._check(status, payload, card_id)
 
     def later(self, card_id: int):

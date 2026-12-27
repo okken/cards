@@ -17,6 +17,7 @@ __all__ = [
     "MissingSummary",
     "InvalidCardId",
     "InvalidDependency",
+    "StillWaiting",
 ]
 
 
@@ -106,6 +107,15 @@ class InvalidDependency(CardsException):
     The message says which, in the web app's words."""
 
 
+class StillWaiting(CardsException):
+    """The web app won't finish a card that's still waiting on open cards, unless the links to them are removed.
+    The message says which, in the web app's words."""
+
+    def __init__(self, message: str, card_id: int | None = None):
+        super().__init__(message)
+        self.card_id = card_id
+
+
 class CardsDB:
     def __init__(self, db_path):
         self._db_path = db_path
@@ -193,8 +203,14 @@ class CardsDB:
 
     pause = park  # the old name, before 3.3
 
-    def finish(self, card_id: int):
-        """Set a card state to 'done'."""
+    def finish(self, card_id: int, remove_links: bool = False):
+        """Set a card state to 'done'. With remove_links, it no longer depends on the cards it was still waiting
+        on."""
+        if remove_links:
+            card = self.get_card(card_id)
+            if card.waiting_on:
+                kept = [n for n in card.depends_on if n not in card.waiting_on]
+                self.update_card(card_id, Card(state=None, depends_on=kept))
         self.update_card(card_id, Card(state="done"))
 
     def later(self, card_id: int):

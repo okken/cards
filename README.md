@@ -286,6 +286,20 @@ details without an editor:
 `--append` adds a blank line and the text, which is handy for local cards, which have no
 comments.
 
+**Teaching an agent to use cards.** `cards agent-guide` prints a section for your
+project's `AGENTS.md` (or `CLAUDE.md`) that tells a coding agent how to use cards: always
+use `--json`, never wait for a prompt, check `cards waiting --json` at the start of a
+session, and hand a card to you with a note instead of stopping silently. To put it in the
+file directly:
+
+    $ cards agent-guide --write AGENTS.md
+    Added the cards section to AGENTS.md.
+
+Run it again after upgrading cards to update the section; the rest of the file stays as it
+is. `--agent NAME` makes the guide check what's waiting on that owner name, for an agent
+that cards are handed back to by name, and `--developer NAME` sets who the agent hands
+cards to (`me`, the API key's owner, by default).
+
 **Picking up work.** `cards next` shows the card to pick up next: the top to-do card that's
 yours or no one's and isn't waiting on other cards (Sooner list first by priority, then in
 order). `cards next --claim` starts that card and makes you its owner in one step:

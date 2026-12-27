@@ -101,3 +101,10 @@ def test_details_with_an_unreadable_dependency(cards_db_three_cards):
     cards_db_three_cards._db.update(3, {"depends_on": [9]})  # only if changed by hand
     _, out, _ = run("details 3")
     assert "  9: (can't be read)\n" in out
+
+
+def test_finish_remove_links(cards_db_three_cards):
+    cards_db_three_cards.update_card(3, Card(state=None, depends_on=[1, 2]))
+    cards_db_three_cards.finish(1)
+    card = card_json("finish 3 --remove-links --json")
+    assert (card["state"], card["depends_on"], card["waiting_on"]) == ("done", [1], [])
