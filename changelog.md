@@ -61,6 +61,8 @@ TEMPLATE_END
   as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
 - `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+- `cards agent-guide` prints an AGENTS.md section that teaches coding agents to use cards.
+  `--write PATH` puts it in a file, replacing an earlier guide there or adding it at the end.
 - Dependencies, as in the web app: `cards add --depends-on 3,4` and `cards update N --depends-on 3,4`
   (`none` clears them). `cards list` shows a "waiting on" column when a listed card waits on
   cards that aren't done, `cards details` lists what a card depends on, and the `--json` card
