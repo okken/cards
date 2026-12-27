@@ -85,6 +85,27 @@ TEMPLATE_END
   as it is afterward; errors go to stderr as `{"error": {"code": ..., "message": ...}}`.
 - `cards add --details-text TEXT` and `--details-file PATH` (`-` for stdin).
 - `cards details N --set TEXT`, `--set-file PATH` (`-` for stdin) and `--append TEXT`.
+- `cards agent-guide` prints an AGENTS.md section that teaches coding agents to use cards.
+  `--write PATH` puts it in a file, replacing an earlier guide there or adding it at the end.
+- Dependencies, as in the web app: `cards add --depends-on 3,4` and `cards update N --depends-on 3,4`
+  (`none` clears them). `cards list` shows a "waiting on" column when a listed card waits on
+  cards that aren't done, `cards details` lists what a card depends on, and the `--json` card
+  has `depends_on` and `waiting_on`. Local cards get them too; deleting a local card removes
+  it from the cards that depended on it. With the web app, this needs a web app version from
+  21-Dec-2026 or later; older ones save the card and the CLI says the dependencies were left out.
+- `cards finish N --remove-links` finishes a card that's still waiting on cards that aren't done,
+  taking off the links to them. The web app refuses to finish such a card without it, and the
+  CLI's error says so.
+- `cards next` shows the card to pick up next: the top to-do card that's yours or no one's and
+  isn't waiting on other cards, from the Sooner list (`--later` or `--all` for the others).
+  `cards next --claim` starts it and makes it yours in one step. With the web app, several
+  agents can claim at once and each gets a different card; this needs a web app version from
+  24-Dec-2026 or later. On the local database, `-o NAME` says who is picking up, and `--claim`
+  needs it. `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
+- `cards mcp` runs an MCP server, so agents can use cards as tools: list, search, details,
+  add, update, start, park, finish, next, comment and projects, with dependencies
+  (`depends_on`, `remove_links`) and `next` with `claim`. No new dependencies. See "Using
+  cards as an MCP server" in the README.
 
 ### Changed
 

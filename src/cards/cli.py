@@ -1,5 +1,6 @@
 """Command Line Interface (CLI) for cards project."""
 import os
+import re
 import sys
 from io import StringIO
 import pathlib
@@ -12,6 +13,7 @@ from enum import Enum
 from typing import List, Optional
 
 import cards
+from cards import agent_guide
 from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
 
@@ -29,6 +31,8 @@ class Priority(str, Enum):
 
 PRIORITY_HELP = "high, normal or later. High cards are listed first; later cards are on the Later list."
 LATER_HELP = "Same as -P later: put the card on the Later list."
+DEPENDS_ON_HELP = "Cards that must be done first, like 3,4."
+UPDATE_DEPENDS_ON_HELP = "Replace the cards that must be done first, like 3,4. none clears them."
 JSON_OPTION = typer.Option(
     False, "--json", envvar="CARDS_JSON", help="Print JSON, for scripts and agents. CARDS_JSON=1 turns it on."
 )
@@ -41,6 +45,23 @@ def priority_value(priority: Optional[Priority], later: bool) -> Optional[str]:
             fail("usage", f"--later is the same as -P later, so it can't go with -P {priority.value}.")
         return Priority.later.value
     return priority.value if priority else None
+
+
+def dependency_numbers(values: Optional[List[str]]) -> Optional[List[int]]:
+    """--depends-on values as card numbers, from "3,4", "3 4", "#3" or the option repeated.
+    None if it wasn't used; [] for "none" (or ""), which clears them."""
+    if not values:
+        return None
+    words = [word for value in values for word in re.split(r"[\s,]+", value) if word]
+    if words in ([], ["none"]):
+        return []
+    numbers = []
+    for word in words:
+        number = word.removeprefix("#")
+        if not re.fullmatch(r"[0-9]{1,9}", number) or int(number) == 0:
+            fail("usage", f"--depends-on takes card numbers, like 3,4 (or none), not {word!r}.")
+        numbers.append(int(number))
+    return numbers
 
 
 def read_text_file(path: str) -> str:
@@ -96,12 +117,14 @@ def add(
     details_file: Optional[str] = typer.Option(
         None, "--details-file", help="Read the card's details from a file, or from stdin with -."
     ),
+    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Add a card to db."""
     use_json(json_out)
     summary_str = " ".join(summary) if summary else None
     priority_str = priority_value(priority, later)
+    dependencies = dependency_numbers(depends_on)
     only_one(**{"-d": with_details, "--details-text": details_text, "--details-file": details_file})
     details = details_text or None
     if details_file is not None:
@@ -120,6 +143,7 @@ def add(
                     state="todo",
                     details=details,
                     priority=priority_str if priority_str != Priority.normal.value else None,
+                    depends_on=dependencies,
                 )
             ),
         )
@@ -284,6 +308,7 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
     shown_priorities = [t.priority if t.priority != "later" else "" for t in the_cards]
     show_priority = any(shown_priorities)
     show_owner = show_owner and any(t.owner for t in the_cards)
+    show_waiting = any(t.waiting_on for t in the_cards)
     listed_project = getattr(db, "listed_project", None)
     all_projects = isinstance(db, RemoteCardsDB) and listed_project is None
     if listed_project:
@@ -299,6 +324,8 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
         table.add_column("project")
     if show_list:
         table.add_column("list")
+    if show_waiting:
+        table.add_column("waiting on")
     if show_handoff:
         table.add_column("from")
         table.add_column("note", no_wrap=True, overflow="ellipsis", max_width=30)
@@ -309,6 +336,8 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
         extra = [t.project or ""] if all_projects else []
         if show_list:
             extra.append("later" if t.later else "sooner")
+        if show_waiting:
+            extra.append(", ".join(str(n) for n in t.waiting_on or []))
         if show_handoff:
             extra.extend([handoff_by(t.handoff), short_note(t.handoff)])
         priority = [shown_priority] if show_priority else []
@@ -318,6 +347,50 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
     print(out.getvalue())
     if any(t.details for t in the_cards):
         print("* has details: cards details ID\n")
+
+
+@app.command("next")
+def next_cmd(
+    claim: bool = typer.Option(
+        False, "--claim", help="Start the card and make it yours, in one step. Safe for several agents at once."
+    ),
+    owner: Optional[str] = typer.Option(
+        None,
+        "-o",
+        "--owner",
+        help="Local database only: who is picking up. Their cards count too, and --claim makes them the owner.",
+    ),
+    later: bool = typer.Option(False, "-l", "--later", help="Pick from the Later list."),
+    all_lists: bool = typer.Option(False, "-a", "--all", help="Pick from both the Sooner and Later lists."),
+    project: Optional[str] = LIST_PROJECT_OPTION,
+    json_out: bool = JSON_OPTION,
+):
+    """
+    Show the card to pick up next: the top to-do card that's yours or no one's and isn't waiting on other cards.
+    """
+    use_json(json_out)
+    only_one(**{"--later": later, "--all": all_lists})
+    card_list = "later" if later else "all" if all_lists else "sooner"
+    with cards_db(project) as db:
+        web_app = isinstance(db, RemoteCardsDB)
+        if web_app and owner is not None:
+            fail(
+                "usage",
+                "-o is for the local database. With the web app, next is for you (the API key's member),"
+                " and --claim makes you the owner.",
+            )
+        if claim and not web_app and not owner:
+            fail("usage", "--claim on the local database needs -o NAME, the card's new owner.")
+        card = db.claim_next(owner or "", card_list) if claim else db.next_card(owner or "", card_list)
+        if OUTPUT.json:
+            emit({"card": card_to_json(card) if card else None})
+        elif card is None:
+            print("Nothing to pick up: no to-do cards that are yours or no one's and aren't waiting on others.")
+        elif claim:
+            print(f"Claimed card {card.id}: {card.summary}")
+        else:
+            print(f"{card.id}: {card.summary}")
+            print("Take it with: cards next --claim" + ("" if web_app else " -o NAME"))
 
 
 def handoff_by(handoff) -> str:
@@ -344,11 +417,13 @@ def update(
     priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
     later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
     state: Optional[str] = typer.Option(None, "--state", help="todo, in prog, parked or done."),
+    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=UPDATE_DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Modify a card in db with given id with new info."""
     use_json(json_out)
     summary_str = " ".join(summary) if summary else None
+    dependencies = dependency_numbers(depends_on)
     if state is not None:
         state = cards.api.OLD_STATES.get(state, state)
         if state not in cards.STATES:
@@ -365,6 +440,7 @@ def update(
                     state=state,
                     project=project,
                     priority=priority_str,
+                    depends_on=dependencies,
                 ),
             ),
         )
@@ -490,6 +566,11 @@ def details(
             return
         print(f"{card.id}: {card.summary}")
         print()
+        if card.depends_on:
+            print("Depends on:")
+            for number in card.depends_on:
+                print(f"  {dependency_line(db, number)}")
+            print()
         print(card.details if card.details else "(no details)")
         if card.handoff:
             print()
@@ -512,6 +593,15 @@ def details(
                     print(f"    {line}")
 
 
+def dependency_line(db, number: int) -> str:
+    """A card that another depends on, as "3: summary (state)"."""
+    try:
+        dependency = db.get_card(number)
+    except cards.InvalidCardId:
+        return f"{number}: (can't be read)"
+    return f"{number}: {dependency.summary} ({dependency.state})"
+
+
 @app.command()
 def comment(card_id: int, text: List[str], json_out: bool = JSON_OPTION):
     """Add a comment to a card (web app only)."""
@@ -524,9 +614,15 @@ def comment(card_id: int, text: List[str], json_out: bool = JSON_OPTION):
 
 
 @app.command()
-def finish(card_id: int, json_out: bool = JSON_OPTION):
+def finish(
+    card_id: int,
+    remove_links: bool = typer.Option(
+        False, "--remove-links", help="If it's still waiting on cards that aren't done, stop depending on them."
+    ),
+    json_out: bool = JSON_OPTION,
+):
     """Set a card state to 'done'."""
-    change_card(card_id, json_out, lambda db, i: db.finish(i))
+    change_card(card_id, json_out, lambda db, i: db.finish(i, remove_links=remove_links))
 
 
 @app.command("later")
@@ -584,6 +680,45 @@ def projects_add(name: List[str], json_out: bool = JSON_OPTION):
             emit({"project": {"name": " ".join(name)}})
 
 
+@app.command("agent-guide")
+def agent_guide_cmd(
+    write: Optional[pathlib.Path] = typer.Option(
+        None,
+        "-w",
+        "--write",
+        help="Put the guide in this file, such as AGENTS.md or CLAUDE.md, instead of printing it. "
+        "An earlier guide in the file is replaced; otherwise it's added at the end.",
+    ),
+    agent: Optional[str] = typer.Option(
+        None, "--agent", help="The owner name cards are handed back to the agent as, if it has one."
+    ),
+    developer: str = typer.Option(
+        "me", "--developer", help="Who the agent hands cards to. Defaults to me, the API key's owner."
+    ),
+    json_out: bool = JSON_OPTION,
+):
+    """Print a section for AGENTS.md that teaches coding agents to use cards."""
+    use_json(json_out)
+    text = agent_guide.guide_text(agent=agent, developer=developer)
+    if write is None:
+        if OUTPUT.json:
+            emit({"guide": text})
+        else:
+            print(text, end="")
+        return
+    try:
+        action = agent_guide.write_guide(write, text)
+    except agent_guide.BrokenSection as exc:
+        fail("error", str(exc))
+    except OSError as exc:
+        fail("error", f"Can't write {write}: {exc.strerror}")
+    if OUTPUT.json:
+        emit({"path": str(write), "action": action})
+    else:
+        done = {"created": "Created", "replaced": "Updated the cards section in", "appended": "Added the cards section to"}
+        print(f"{done[action]} {write}.")
+
+
 @app.command()
 def config(json_out: bool = JSON_OPTION):
     """List the path to the Cards db."""
@@ -606,6 +741,14 @@ def count(json_out: bool = JSON_OPTION):
             emit({"count": db.count()})
         else:
             print(db.count())
+
+
+@app.command()
+def mcp():
+    """Run an MCP server on stdin and stdout, for agents that use tools instead of the CLI."""
+    from cards.mcp_server import MCPServer
+
+    MCPServer().serve()
 
 
 @app.callback(invoke_without_command=True)
@@ -651,21 +794,34 @@ def get_path():
     return db_path
 
 
-def open_db(project=None):
-    """The web app's API if CARDS_URL is set, otherwise the local database.
+class ConfigError(cards.CardsException):
+    """The environment doesn't say which database to use, or asks for something it can't do."""
+
+
+def db_from_env(project=None):
+    """The web app's API if CARDS_URL is set, otherwise the local database. The MCP server uses it too.
 
     `project` (from -p) overrides CARDS_PROJECT; projects only exist in the web app.
+    Raises ConfigError if the environment is incomplete.
     """
     url = os.getenv("CARDS_URL", "")
     if not url:
         if project:
-            fail("error", "projects need the web app (set CARDS_URL).")
+            raise ConfigError("projects need the web app (set CARDS_URL).")
         return cards.CardsDB(get_path())
     team = os.getenv("CARDS_TEAM", "")
     api_key = os.getenv("CARDS_API_KEY", "")
     if not (team and api_key):
-        fail("error", "CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
+        raise ConfigError("CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
     return RemoteCardsDB(url, team, api_key, project=project or os.getenv("CARDS_PROJECT") or None)
+
+
+def open_db(project=None):
+    """db_from_env, failing with an error message and exit code if the environment is incomplete."""
+    try:
+        return db_from_env(project)
+    except ConfigError as exc:
+        fail("error", str(exc))
 
 
 def local_time(iso: str) -> str:
@@ -692,6 +848,10 @@ def cards_db(project=None):
         owner_not_found(exc)
     except cards.MissingSummary:
         fail("error", "A card needs a summary.")
+    except cards.InvalidDependency as exc:
+        fail("error", str(exc))
+    except cards.StillWaiting as exc:
+        fail("error", f"{exc} To do that and finish it: cards finish {exc.card_id} --remove-links")
     except cards.MissingNote:
         fail("usage", "A handoff needs a note: -m TEXT or --message-file PATH.")
     except RemoteError as exc:

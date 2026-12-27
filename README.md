@@ -122,6 +122,17 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     $ cards update 3 --priority later   # same as: cards later 3
     $ cards list -P high
 
+A card can depend on other cards that must be done first. `cards list` then shows a
+"waiting on" column with the ones that aren't done yet, and `cards details` lists them all
+with their state:
+
+    $ cards add deploy --depends-on 4,5
+    $ cards update 6 --depends-on 4       # replaces what card 6 depends on
+    $ cards update 6 --depends-on none    # clears it
+
+A card can't depend on itself, or on a card that already depends on it. Dependencies can be
+in any project. With the web app they need a web app version from 21-Dec-2026 or later.
+
     $ cards --help
 
      Usage: cards [OPTIONS] [COMMAND] [ARGS]...
@@ -156,6 +167,9 @@ Cards can be high, normal (the default) or later priority. High cards are listed
     │ later     Move a card to the Later list (-P later).              │
     │ list      List open cards (use -s all to include done ones) on   │
     │           the Sooner list (or --later, or --all).                │
+    │ next      Show the card to pick up next: the top to-do card      │
+    │           that's yours or no one's and isn't waiting on other    │
+    │           cards.                                                 │
     │ park      Set a card state to 'parked'.                          │
     │ projects  List the team's projects, or add one (web app only).   │
     │ search    Find cards with every word of TEXT in their summary    │
@@ -234,7 +248,9 @@ can learn the number of the card it just added:
     12
 
 Listing and searching print `{"project": ..., "cards": [...], "later_count": ...}`, where
-`later_count` counts the matching cards on the Later list that aren't shown. `details`
+`later_count` counts the matching cards on the Later list that aren't shown. Every card has
+`depends_on` (card numbers) and `waiting_on` (the ones not done yet, empty once the card is
+done itself). `details`
 adds the card's `comments`. `count`, `config`, `projects` and `version` print what you'd
 expect. The card's fields stay the same from 3.4.0 on: new ones may be added, but none
 renamed or removed.
@@ -269,6 +285,57 @@ details without an editor:
 
 `--append` adds a blank line and the text, which is handy for local cards, which have no
 comments.
+
+**Teaching an agent to use cards.** `cards agent-guide` prints a section for your
+project's `AGENTS.md` (or `CLAUDE.md`) that tells a coding agent how to use cards: always
+use `--json`, never wait for a prompt, check `cards waiting --json` at the start of a
+session, and hand a card to you with a note instead of stopping silently. To put it in the
+file directly:
+
+    $ cards agent-guide --write AGENTS.md
+    Added the cards section to AGENTS.md.
+
+Run it again after upgrading cards to update the section; the rest of the file stays as it
+is. `--agent NAME` makes the guide check what's waiting on that owner name, for an agent
+that cards are handed back to by name, and `--developer NAME` sets who the agent hands
+cards to (`me`, the API key's owner, by default).
+
+**Picking up work.** `cards next` shows the card to pick up next: the top to-do card that's
+yours or no one's and isn't waiting on other cards (Sooner list first by priority, then in
+order). `cards next --claim` starts that card and makes you its owner in one step:
+
+    $ cards next --claim --json
+    {"card": {"id": 7, "summary": "fix the login page", "state": "in prog", "owner": "Brian Okken", ...}}
+
+With the web app, several agents can claim at the same time and each gets a different card.
+It needs a web app version from 24-Dec-2026 or later. When there's nothing to pick up,
+`--json` prints `{"card": null}` and the exit code is still 0. `--later` or `--all` picks from
+the Later list or both, and `-p` from another project. On the local database, `-o NAME` says
+who is picking up (their own cards count too), and `--claim` needs it.
+
+Using cards as an MCP server
+----------------------------
+
+Agents that prefer tools to a command line can use cards through MCP. `cards mcp` runs an
+MCP server on stdin and stdout; it needs nothing beyond cards itself. Add it to your
+agent with the same settings the CLI uses. For Claude Code:
+
+    $ claude mcp add --env CARDS_PROJECT=myproject cards -- cards mcp
+
+Or in an MCP client's JSON config:
+
+    {"mcpServers": {"cards": {"command": "cards", "args": ["mcp"],
+                              "env": {"CARDS_PROJECT": "myproject"}}}}
+
+It uses the web app when `CARDS_URL`, `CARDS_TEAM` and `CARDS_API_KEY` are set, and the
+local database (`CARDS_DB_DIR`) otherwise. Some MCP clients don't pass their own
+environment on to the servers they start, so put the settings in the server's `env`.
+
+The tools match the CLI's commands: `list`, `search`, `details`, `add`, `update`, `start`,
+`park`, `finish`, `next`, `comment` and `projects`. They return the same JSON as `--json`, and
+errors come back with the same codes. `add` and `update` take `depends_on` (a list of card
+numbers), `finish` takes `remove_links`, and `next` takes `claim`, as the CLI's options do.
+There's no `delete` tool, on purpose: deleting stays with people.
 
 Handing cards between agents and people
 ---------------------------------------
