@@ -251,6 +251,8 @@ def test_json_add_and_list(remote_env):
         "details": None,
         "depends_on": [],
         "waiting_on": [],
+        "waiting_on_owner": False,
+        "handoff": None,
     }
     data = run_json("list --json")
     assert data["project"] == "General"

@@ -12,13 +12,22 @@ which tells them to fall back to initialize.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from typing import Callable
 
 import cards
-from cards.api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary, StillWaiting
+from cards.api import (
+    Card,
+    CardsException,
+    InvalidCardId,
+    InvalidDependency,
+    MissingNote,
+    MissingSummary,
+    StillWaiting,
+)
 from cards.cli import ConfigError, db_from_env
 from cards.output import card_to_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
@@ -39,7 +48,9 @@ INSTRUCTIONS = (
     " a state (todo, in prog, parked or done), an owner, a priority and optional details. Use `list` to see"
     " open cards and `details` to read a card before working on it. `start` a card when you begin it,"
     " `finish` it when it's done, or `park` it when it's stuck. Leave notes for the developer with `comment`"
-    " (web app), or with `update` and append_details (local cards have no comments). Errors come back as"
+    " (web app), or with `update` and append_details (local cards have no comments). Check `waiting` at the start"
+    " of a session for cards handed to you, and when you need a decision, an answer or a review, `handoff` the"
+    " card to the developer with a note instead of stopping silently. Errors come back as"
     ' {"error": {"code": ..., "message": ...}}; owner_not_found lists suggestions to retry with.'
 )
 
@@ -94,6 +105,8 @@ class Tool:
     required: tuple = ()
     read_only: bool = False
     idempotent: bool = False
+    # With the web app and no project given, look in every project (as `cards waiting` does).
+    all_projects: bool = False
 
     def definition(self) -> dict:
         return {
@@ -179,7 +192,9 @@ def list_tool(db, args):
     state = args.get("state", "open")
     which = args.get("list", "sooner")
     priority = args.get("priority")
-    matching = db.list_cards(owner=args.get("owner"), state=None if state in ("open", "all") else state)
+    matching = db.list_cards(
+        owner=args.get("owner"), state=None if state in ("open", "all") else state, waiting=args.get("waiting", False)
+    )
     if state == "open":
         matching = [c for c in matching if c.state != "done"]
     if priority:
@@ -288,6 +303,20 @@ def next_tool(db, args):
     return {"card": card_to_json(card) if card else None}
 
 
+def waiting_tool(db, args):
+    """Cards handed over and waiting on their owner, as `cards waiting --json`: in every project, on both lists."""
+    owner = args.get("owner")
+    if owner is None and isinstance(db, RemoteCardsDB):
+        owner = "me"
+    found = [c for c in db.list_cards(owner=owner, waiting=True) if c.state != "done"]
+    return _cards(db, found, later_count=0)
+
+
+def handoff_tool(db, args):
+    card = db.handoff(args["card_id"], args["to"], args["note"], state="todo" if args.get("todo") else "parked")
+    return {"card": card_to_json(card)}
+
+
 def comment_tool(db, args):
     _web_app_only(db, "comments")
     db.add_comment(args["card_id"], args["text"])
@@ -314,6 +343,10 @@ TOOLS = {
                 "list": _string("sooner (the default), later, or all (both lists).", ("sooner", "later", "all")),
                 "priority": _string("Only cards with this priority, on either list.", ("high", "normal", "later")),
                 "project": _string("A project's name, or all (web app only). Defaults to CARDS_PROJECT."),
+                "waiting": {
+                    "type": "boolean",
+                    "description": "Only cards handed to their owner and waiting on them (see handoff).",
+                },
             },
             read_only=True,
         ),
@@ -399,6 +432,34 @@ TOOLS = {
                 "list": _string("sooner (the default), later, or all (both lists).", ("sooner", "later", "all")),
                 "project": PROJECT,
             },
+        ),
+        Tool(
+            "waiting",
+            "Cards handed over and waiting on their owner: you (the API key's member) by default with the web app,"
+            " everyone's on a local database. In every project and on both lists, each with its handoff (who, when"
+            " and the note). Check it at the start of a session.",
+            waiting_tool,
+            {
+                "owner": OWNER,
+                "project": _string("Only this project (web app only). Defaults to all projects."),
+            },
+            read_only=True,
+            all_projects=True,
+        ),
+        Tool(
+            "handoff",
+            "Hand a card to someone with a note: they own it, it's parked (or todo), and it shows under their"
+            " waiting cards. Use it when you need a decision, an answer or a review, and to hand work back."
+            " Starting or finishing the card, or giving it another owner, takes it off their waiting list."
+            " Returns the card.",
+            handoff_tool,
+            {
+                "card_id": CARD_ID,
+                "to": _string("Who to hand it to: a team member's name or email in the web app, or me."),
+                "note": _string("What they're asked to do: a question, a decision, a review. Markdown."),
+                "todo": {"type": "boolean", "description": "Hand it over as todo instead of parked."},
+            },
+            required=("card_id", "to", "note"),
         ),
         Tool(
             "comment",
@@ -515,8 +576,11 @@ class MCPServer:
     def run_tool(self, tool: Tool, arguments) -> dict:
         """Run a tool; its errors (and the database's) come out as ToolError, with the CLI's error codes."""
         args = tool.check(arguments)
+        project = args.get("project") if "project" in tool.properties else None
+        if project is None and tool.all_projects and os.getenv("CARDS_URL"):
+            project = "all"
         try:
-            db = self._open_db(args.get("project") if "project" in tool.properties else None)
+            db = self._open_db(project)
         except ConfigError as exc:
             raise ToolError(str(exc)) from exc
         try:
@@ -533,6 +597,8 @@ class MCPServer:
             raise ToolError("A card needs a summary.") from exc
         except InvalidDependency as exc:
             raise ToolError(str(exc)) from exc
+        except MissingNote as exc:
+            raise ToolError("A handoff needs a note saying what they're asked to do.", "usage") from exc
         except StillWaiting as exc:
             message = f"{exc} To do that and finish it, call finish with remove_links: true."
             raise ToolError(message, card_id=exc.card_id) from exc

@@ -332,10 +332,50 @@ local database (`CARDS_DB_DIR`) otherwise. Some MCP clients don't pass their own
 environment on to the servers they start, so put the settings in the server's `env`.
 
 The tools match the CLI's commands: `list`, `search`, `details`, `add`, `update`, `start`,
-`park`, `finish`, `next`, `comment` and `projects`. They return the same JSON as `--json`, and
-errors come back with the same codes. `add` and `update` take `depends_on` (a list of card
-numbers), `finish` takes `remove_links`, and `next` takes `claim`, as the CLI's options do.
+`park`, `finish`, `next`, `waiting`, `handoff`, `comment` and `projects`. They return the same
+JSON as `--json`, and errors come back with the same codes. `add` and `update` take
+`depends_on` (a list of card numbers), `finish` takes `remove_links`, `next` takes `claim`,
+`list` takes `waiting`, and `handoff` takes `to`, `note` and `todo`, as the CLI's options do.
 There's no `delete` tool, on purpose: deleting stays with people.
+
+Handing cards between agents and people
+---------------------------------------
+
+When an agent needs a decision, an answer or a review, it can hand the card to you with
+a note, and carry on with something else. The card is parked, owned by you, and marked as
+waiting on you:
+
+    $ cards handoff 12 --to me -m "Which auth provider, A or B? Details in the PR."
+    Handed card 12 to Brian Okken.
+
+`--message-file PATH` (or `-` for stdin) reads a longer note, and `--todo` hands the card
+over as todo instead of parked, which suits work handed back. `--to` takes a team member
+like `-o` does.
+
+`cards waiting` lists what's waiting on you, in every project and on both lists, with who
+handed each card over and the start of their note. `-o OWNER` shows someone else's, and
+`-p` one project. `cards list --waiting` filters a normal list the same way, and
+`cards details N` shows the latest handoff above the comments.
+
+    $ cards waiting
+      ID   state    project   from     note                     summary
+      12   parked   website   Claude   Which auth provider...   pick an auth provider
+
+To answer, hand it back: `cards handoff 12 --to Claude --todo -m "Use B."` (on the web app,
+**Reply and hand back** on the card's page does the same). Starting or finishing the card,
+or giving it another owner, takes it off the waiting list; comments and edits don't, so a
+half-answered question stays visible. Your own parked cards never show up there unless
+someone handed them to you.
+
+An agent's habits, then: run `cards waiting --json` at the start of a session, and hand a
+card off instead of stopping silently. With `--json`, every card has `waiting_on_owner`
+(true or false) and `handoff`: `{"by": {"name": ..., "email": ...}, "at": ..., "note": ...}`,
+or null if it was never handed over.
+
+With the web app, the note is added as a comment and the card's Activity says who handed
+it to whom; handoff needs a web app version with handoff and Waiting on me, and cards says
+so if yours doesn't have it yet. On a local file, the note is added to the card's details
+instead, and `cards waiting` lists every waiting card unless you give `-o`.
 
 Learning pytest with cards
 --------------------------

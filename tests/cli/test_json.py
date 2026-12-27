@@ -55,6 +55,8 @@ def test_add_returns_the_card(cards_db):
             "details": None,
             "depends_on": [],
             "waiting_on": [],
+            "waiting_on_owner": False,
+            "handoff": None,
         }
     }
     assert cards_db.get_card(1).summary == "fix the login page"

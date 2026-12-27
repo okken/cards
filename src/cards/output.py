@@ -62,6 +62,8 @@ def card_to_json(card: Card) -> dict:
         "details": card.details or None,
         "depends_on": card.depends_on or [],
         "waiting_on": card.waiting_on or [],
+        "waiting_on_owner": bool(card.waiting_on_owner),
+        "handoff": card.handoff or None,
     }
 
 

@@ -13,11 +13,6 @@ from typer.testing import CliRunner
 
 runner = CliRunner()
 
-# Commands the guide teaches that come from spec 2 (handoff and Waiting on me), which isn't merged yet.
-# Remove them from this set once `cards handoff` and `cards waiting` are in the CLI.
-NOT_YET_IN_CLI = {"handoff", "waiting"}
-
-
 def run(command_string):
     """(exit code, stdout, stderr)"""
     result = runner.invoke(app, shlex.split(command_string))
@@ -69,7 +64,7 @@ def test_every_command_in_the_guide_exists():
     group = typer.main.get_command(app)
     known = set(group.commands)
     taught = set(re.findall(r"`cards ([a-z][a-z-]*)", guide())) | set(re.findall(r"^ +cards ([a-z-]+)", guide(), re.M))
-    assert taught - known - NOT_YET_IN_CLI == set()
+    assert taught - known == set()
     assert taught >= {"add", "start", "park", "finish", "details", "list"}
 
 
