@@ -308,7 +308,7 @@ order). `cards next --claim` starts that card and makes you its owner in one ste
     {"card": {"id": 7, "summary": "fix the login page", "state": "in prog", "owner": "Brian Okken", ...}}
 
 With the web app, several agents can claim at the same time and each gets a different card.
-It needs a web app version from 24-Dec-2026 or later. When there's nothing to pick up,
+It needs a web app version from 26-Dec-2026 or later. When there's nothing to pick up,
 `--json` prints `{"card": null}` and the exit code is still 0. `--later` or `--all` picks from
 the Later list or both, and `-p` from another project. On the local database, `-o NAME` says
 who is picking up (their own cards count too), and `--claim` needs it.
@@ -373,7 +373,7 @@ card off instead of stopping silently. With `--json`, every card has `waiting_on
 or null if it was never handed over.
 
 With the web app, the note is added as a comment and the card's Activity says who handed
-it to whom; handoff needs a web app version with handoff and Waiting on me, and cards says
+it to whom; handoff needs a web app version from 26-Dec-2026 or later, and cards says
 so if yours doesn't have it yet. On a local file, the note is added to the card's details
 instead, and `cards waiting` lists every waiting card unless you give `-o`.
 
