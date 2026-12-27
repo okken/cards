@@ -91,3 +91,24 @@ def test_search(server):
 def test_not_allowed(server, remote_env):
     remote_env.status_override = 401
     assert error_of(server, "list")["code"] == "not_allowed"
+
+
+def test_finish_still_waiting(server):
+    ok(server, "add", summary="first")
+    ok(server, "add", summary="second", depends_on=[1])
+    error = error_of(server, "finish", card_id=2)
+    assert error["card_id"] == 2
+    assert "remove_links: true" in error["message"]
+    assert ok(server, "finish", card_id=2, remove_links=True)["card"]["state"] == "done"
+
+
+def test_next_and_claim(server):
+    ok(server, "add", summary="one")
+    assert ok(server, "next")["card"]["id"] == 1
+    card = ok(server, "next", claim=True)["card"]
+    assert (card["state"], card["owner"]) == ("in prog", "Brian Okken")
+    assert ok(server, "next") == {"card": None}
+
+
+def test_next_owner_is_for_local_only(server):
+    assert error_of(server, "next", owner="anna")["code"] == "usage"

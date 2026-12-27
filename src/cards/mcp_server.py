@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 import cards
-from cards.api import Card, CardsException, InvalidCardId, MissingSummary
+from cards.api import Card, CardsException, InvalidCardId, InvalidDependency, MissingSummary, StillWaiting
 from cards.cli import ConfigError, db_from_env
 from cards.output import card_to_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
@@ -74,6 +74,11 @@ def _string(description: str, enum=None) -> dict:
 
 
 CARD_ID = {"type": "integer", "description": "The card's number."}
+DEPENDS_ON = {
+    "type": "array",
+    "items": {"type": "integer"},
+    "description": "The numbers of the cards that must be done first.",
+}
 OWNER = _string("A team member's name or email in the web app (or me); any name for local cards.")
 PRIORITY = _string("high, normal or later. Later cards are on the Later list.", ("high", "normal", "later"))
 PROJECT = _string("A project's name (web app only). Defaults to CARDS_PROJECT, else the team's default project.")
@@ -124,10 +129,14 @@ class Tool:
                 continue
             schema = self.properties[name]
             if schema["type"] == "integer":
-                if isinstance(value, str) and value.strip().lstrip("#").isdigit():
-                    value = int(value.strip().lstrip("#"))
-                if isinstance(value, bool) or not isinstance(value, int):
-                    raise ToolError(f"{name} must be a whole number, not {value!r}.", "usage")
+                value = _whole_number(name, value)
+            elif schema["type"] == "boolean":
+                if not isinstance(value, bool):
+                    raise ToolError(f"{name} must be true or false, not {value!r}.", "usage")
+            elif schema["type"] == "array":
+                if not isinstance(value, list):
+                    raise ToolError(f"{name} must be a list of card numbers, not {value!r}.", "usage")
+                value = [_whole_number(name, n) for n in value]
             elif not isinstance(value, str):
                 raise ToolError(f"{name} must be a string, not {value!r}.", "usage")
             if "enum" in schema and value not in schema["enum"]:
@@ -137,6 +146,15 @@ class Tool:
         if missing:
             raise ToolError(f"{self.name} needs {', '.join(missing)}.", "usage")
         return checked
+
+
+def _whole_number(name: str, value):
+    """A card number. It may come as a string ("12" or "#12"), as some clients send them that way."""
+    if isinstance(value, str) and value.strip().lstrip("#").isdigit():
+        value = int(value.strip().lstrip("#"))
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ToolError(f"{name} must be a whole number, not {value!r}.", "usage")
+    return value
 
 
 def _card(db, card_id) -> dict:
@@ -206,12 +224,13 @@ def add_tool(db, args):
             state="todo",
             details=args.get("details") or None,
             priority=None if priority == "normal" else priority,
+            depends_on=args.get("depends_on"),
         )
     )
     return _card(db, card_id)
 
 
-UPDATE_FIELDS = ("summary", "owner", "state", "priority", "project", "details", "append_details")
+UPDATE_FIELDS = ("summary", "owner", "state", "priority", "project", "details", "append_details", "depends_on")
 
 
 def update_tool(db, args):
@@ -233,6 +252,7 @@ def update_tool(db, args):
             details=details,
             priority=args.get("priority"),
             project=args.get("project"),
+            depends_on=args.get("depends_on"),
         ),
     )
     return _card(db, card_id)
@@ -244,6 +264,28 @@ def state_tool(method_name):
         return _card(db, args["card_id"])
 
     return run
+
+
+def finish_tool(db, args):
+    db.finish(args["card_id"], remove_links=args.get("remove_links", False))
+    return _card(db, args["card_id"])
+
+
+def next_tool(db, args):
+    """The card to pick up next, or with claim, start it and own it, as `cards next [--claim] --json`."""
+    web_app = isinstance(db, RemoteCardsDB)
+    owner = args.get("owner")
+    if web_app and owner is not None:
+        raise ToolError(
+            "owner is for the local database. With the web app, next is for you (the API key's member),"
+            " and claim makes you the owner.",
+            "usage",
+        )
+    if args.get("claim") and not web_app and not owner:
+        raise ToolError("claim on the local database needs owner, the card's new owner.", "usage")
+    card_list = args.get("list", "sooner")
+    card = db.claim_next(owner or "", card_list) if args.get("claim") else db.next_card(owner or "", card_list)
+    return {"card": card_to_json(card) if card else None}
 
 
 def comment_tool(db, args):
@@ -301,6 +343,7 @@ TOOLS = {
                 "details": _string("Longer notes, in Markdown."),
                 "priority": PRIORITY,
                 "project": PROJECT,
+                "depends_on": DEPENDS_ON,
             },
             required=("summary",),
         ),
@@ -318,6 +361,7 @@ TOOLS = {
                 "project": _string("Move the card to this project (web app only)."),
                 "details": _string("New details, replacing the old ones. An empty string clears them."),
                 "append_details": _string("Text to add to the end of the details."),
+                "depends_on": {**DEPENDS_ON, "description": "Replaces the cards that must be done first; [] clears them."},
             },
             required=("card_id",),
         ),
@@ -325,8 +369,34 @@ TOOLS = {
              {"card_id": CARD_ID}, required=("card_id",), idempotent=True),
         Tool("park", "Set a card's state to parked, for a card that's stuck. Returns the card.", state_tool("park"),
              {"card_id": CARD_ID}, required=("card_id",), idempotent=True),
-        Tool("finish", "Set a card's state to done. Returns the card.", state_tool("finish"),
-             {"card_id": CARD_ID}, required=("card_id",), idempotent=True),
+        Tool(
+            "finish",
+            "Set a card's state to done. Returns the card. The web app won't finish a card that's still waiting"
+            " on cards that aren't done, unless remove_links takes the links to them off.",
+            finish_tool,
+            {
+                "card_id": CARD_ID,
+                "remove_links": {
+                    "type": "boolean",
+                    "description": "If it's still waiting on cards that aren't done, stop depending on them.",
+                },
+            },
+            required=("card_id",),
+            idempotent=True,
+        ),
+        Tool(
+            "next",
+            "The card to pick up next: the top to-do card that's yours or no one's and isn't waiting on other"
+            " cards. With claim, start it and make it yours in one step; with the web app, several agents can"
+            ' claim at once and each gets a different card. Returns {"card": ...}, null when there\'s none.',
+            next_tool,
+            {
+                "claim": {"type": "boolean", "description": "Start the card and make it yours."},
+                "owner": _string("Local database only: who is picking up. Their cards count too; claim needs it."),
+                "list": _string("sooner (the default), later, or all (both lists).", ("sooner", "later", "all")),
+                "project": PROJECT,
+            },
+        ),
         Tool(
             "comment",
             "Add a comment to a card (web app only). Returns the card.",
@@ -458,6 +528,11 @@ class MCPServer:
             raise ToolError(exc.message, "owner_not_found", owner=exc.owner, suggestions=suggestions) from exc
         except MissingSummary as exc:
             raise ToolError("A card needs a summary.") from exc
+        except InvalidDependency as exc:
+            raise ToolError(str(exc)) from exc
+        except StillWaiting as exc:
+            message = f"{exc} To do that and finish it, call finish with remove_links: true."
+            raise ToolError(message, card_id=exc.card_id) from exc
         except RemoteError as exc:
             raise ToolError(str(exc), exc.code) from exc
         except Exception as exc:  # keep serving: one bad call shouldn't stop the agent's whole session

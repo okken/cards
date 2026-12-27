@@ -76,7 +76,7 @@ def test_ping(server):
 def test_tools_list(server):
     tools = request(server, "tools/list")["result"]["tools"]
     assert [t["name"] for t in tools] == [
-        "list", "search", "details", "add", "update", "start", "park", "finish", "comment", "projects",
+        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "comment", "projects",
     ]
     for tool in tools:
         assert tool["description"]
@@ -330,6 +330,50 @@ def test_web_app_only(server, cards_db, name, arguments, feature):
     assert error == {"code": "error", "message": f"{feature} need the web app (set CARDS_URL)."}
 
 
+def test_add_and_update_depends_on(server, cards_db):
+    cards_db.add_card(Card("first"))
+    card = ok(server, "add", summary="second", depends_on=[1])["card"]
+    assert (card["depends_on"], card["waiting_on"]) == ([1], [1])
+    assert ok(server, "update", card_id=2, depends_on=[])["card"]["depends_on"] == []
+
+
+def test_depends_on_numbers_may_be_strings(server, cards_db):
+    cards_db.add_card(Card("first"))
+    assert ok(server, "add", summary="second", depends_on=["#1"])["card"]["depends_on"] == [1]
+
+
+def test_bad_dependency(server, cards_db):
+    error = error_of(server, "add", summary="x", depends_on=[9])
+    assert error["code"] == "error"
+    assert "9" in error["message"]
+
+
+def test_finish_remove_links(server, cards_db):
+    cards_db.add_card(Card("first"))
+    cards_db.add_card(Card("second", depends_on=[1]))
+    card = ok(server, "finish", card_id=2, remove_links=True)["card"]
+    assert (card["state"], card["depends_on"]) == ("done", [])
+
+
+def test_next_and_claim(server, cards_db):
+    cards_db.add_card(Card("one"))
+    cards_db.add_card(Card("two"))
+    assert ok(server, "next")["card"]["id"] == 1
+    card = ok(server, "next", claim=True, owner="brian")["card"]
+    assert (card["id"], card["state"], card["owner"]) == (1, "in prog", "brian")
+    assert ok(server, "next")["card"]["id"] == 2
+
+
+def test_next_nothing_to_pick_up(server, cards_db):
+    assert ok(server, "next") == {"card": None}
+
+
+def test_claim_needs_an_owner_locally(server, cards_db):
+    cards_db.add_card(Card("one"))
+    assert error_of(server, "next", claim=True)["code"] == "usage"
+    assert cards_db.get_card(1).state == "todo"
+
+
 # Checking arguments
 
 
@@ -342,6 +386,9 @@ def test_web_app_only(server, cards_db, name, arguments, feature):
         ("start", {"card_id": "one"}, "card_id must be a whole number, not 'one'."),
         ("start", {"card_id": True}, "card_id must be a whole number, not True."),
         ("add", {"summary": 5}, "summary must be a string, not 5."),
+        ("add", {"summary": "x", "depends_on": 1}, "depends_on must be a list of card numbers, not 1."),
+        ("add", {"summary": "x", "depends_on": ["a"]}, "depends_on must be a whole number, not 'a'."),
+        ("finish", {"card_id": 1, "remove_links": "yes"}, "remove_links must be true or false, not 'yes'."),
         ("update", {"card_id": 1, "state": "blocked"},
          "state must be one of todo, in prog, parked, done, not 'blocked'."),
     ],
@@ -365,7 +412,7 @@ def test_missing_arguments_are_empty(server, cards_db):
 
 
 def test_unexpected_errors_dont_stop_the_server(server, cards_db, monkeypatch):
-    def broken(self, card_id):
+    def broken(self, card_id, remove_links=False):
         raise RuntimeError("disk on fire")
 
     monkeypatch.setattr("cards.CardsDB.finish", broken)
@@ -382,5 +429,5 @@ def test_incomplete_web_app_setup(server, monkeypatch):
 
 def test_every_tool_is_tested():
     assert set(TOOLS) == {
-        "list", "search", "details", "add", "update", "start", "park", "finish", "comment", "projects",
+        "list", "search", "details", "add", "update", "start", "park", "finish", "next", "comment", "projects",
     }

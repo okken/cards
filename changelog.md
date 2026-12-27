@@ -79,7 +79,8 @@ TEMPLATE_END
   24-Dec-2026 or later. On the local database, `-o NAME` says who is picking up, and `--claim`
   needs it. `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
 - `cards mcp` runs an MCP server, so agents can use cards as tools: list, search, details,
-  add, update, start, park, finish, comment and projects. No new dependencies. See "Using
+  add, update, start, park, finish, next, comment and projects, with dependencies
+  (`depends_on`, `remove_links`) and `next` with `claim`. No new dependencies. See "Using
   cards as an MCP server" in the README.
 
 ### Changed
