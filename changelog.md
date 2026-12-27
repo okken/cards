@@ -51,51 +51,68 @@ TEMPLATE_END
 
 ### Highlights
 
-- cards for a developer working with coding agents: hand a card to someone with a note and
-  see what's waiting on you, cards that depend on other cards, `cards next --claim` to pick
-  up work, `cards agent-guide` to teach an agent all this, and `cards mcp` for agents that
-  use tools. See "Setting up a project for agents" in the README for the steps, and the
-  sections after it for each part. With the web app, each needs a web app version that has it; the
-  entries below say which.
+- cards for a developer working with coding agents. See "Setting up a project for agents" in
+  the README for the steps.
+  - Hand a card to someone with a note, and see what's waiting on you.
+  - Cards that depend on other cards.
+  - `cards next --claim` to pick up the next card.
+  - `cards agent-guide` to teach an agent all of this in its AGENTS.md.
+  - `cards mcp` for agents that use tools instead of a command line.
+- With the web app, some of these need a newer web app version; the entries below say which.
 
 ### Added
 
-- `cards handoff N --to OWNER -m TEXT` (or `--message-file PATH`, `-` for stdin) hands a card
-  to someone with a note: they own it, it's parked (or todo, with `--todo`), and it's marked
-  as waiting on them. With the web app, this needs a web app version from 26-Dec-2026 or
-  later, and the note is added as a comment; on a local file it's added to the details.
-- `cards waiting [-o OWNER] [-p PROJECT]`: cards handed over and waiting on their owner
-  (you, by default, with the web app), in every project, on both lists.
-- `cards list --waiting` (`-w`), and `cards --waiting`.
-- `cards details N` shows the latest handoff above the comments.
-- Dependencies, as in the web app: `cards add --depends-on 3,4` and `cards update N --depends-on 3,4`
-  (`none` clears them). `cards list` shows a "waiting on" column when a listed card waits on
-  cards that aren't done, and `cards details` lists what a card depends on. Local cards get
-  them too; deleting a local card removes it from the cards that depended on it. With the web
-  app, this needs a web app version from 21-Dec-2026 or later; older ones save the card and
-  the CLI says the dependencies were left out.
-- `cards finish N --remove-links` finishes a card that's still waiting on cards that aren't done,
-  taking off the links to them. The web app refuses to finish such a card without it, and the
-  CLI's error says so.
-- `cards next` shows the card to pick up next: the top to-do card that's yours or no one's and
-  isn't waiting on other cards, from the Sooner list (`--later` or `--all` for the others).
-  `cards next --claim` starts it and makes it yours in one step. With the web app, several
-  agents can claim at once and each gets a different card; this needs a web app version from
-  26-Dec-2026 or later. On the local database, `-o NAME` says who is picking up, and `--claim`
-  needs it. `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
-- `cards agent-guide` prints an AGENTS.md section that teaches coding agents to use cards.
-  `--write PATH` puts it in a file, replacing an earlier guide there or adding it at the end.
-  `--agent NAME` makes the guide check what's waiting on that owner name, and `--developer NAME`
-  sets who the agent hands cards to (`me` by default).
-- `cards mcp` runs an MCP server, so agents can use cards as tools: list, search, details,
-  add, update, start, park, finish, next, waiting, handoff, comment and projects, with the
-  same options as the CLI's commands. No new dependencies.
+- `cards handoff N --to OWNER -m TEXT` hands a card to someone with a note.
+  - For when an agent needs a decision, an answer or a review: instead of stopping silently, it
+    hands the card over and goes on with other work. People can hand work back the same way.
+  - The new owner owns the card, it's parked (or todo, with `--todo`), and it's marked as
+    waiting on them. `--message-file PATH` (`-` for stdin) reads a longer note.
+  - With the web app, the note is added as a comment; on a local file, to the details.
+  - Needs a web app version from 26-Dec-2026 or later.
+- `cards waiting` lists cards handed over and waiting on their owner.
+  - An agent runs it at the start of a session to find the answers to its questions; a
+    developer runs it to see what agents are asking for.
+  - Yours by default with the web app, in every project and on both lists. `-o OWNER` for
+    someone else's, `-p PROJECT` for one project.
+  - `cards list --waiting` (`-w`) filters a normal list the same way.
+  - `cards details N` shows the latest handoff above the comments.
+- Dependencies: a card can depend on cards that must be done first.
+  - So the order of work is written down, and agents don't start what isn't ready.
+  - `cards add --depends-on 3,4` and `cards update N --depends-on 3,4` (`none` clears them).
+  - `cards list` shows a "waiting on" column, and `cards details` lists what a card depends on.
+  - Local cards get them too; deleting a local card removes it from the cards that depended on it.
+  - Needs a web app version from 21-Dec-2026 or later; older ones save the card and the CLI
+    says the dependencies were left out.
+- `cards finish N --remove-links` finishes a card that's still waiting on unfinished cards.
+  - The web app refuses to finish such a card otherwise, and the CLI's error says to use this.
+  - It takes off the links to the unfinished cards.
+- `cards next` shows the card to pick up next, and `cards next --claim` takes it.
+  - So an agent can find work by itself: the top to-do card that's yours or no one's and isn't
+    waiting on other cards.
+  - `--claim` starts the card and makes it yours in one step. With the web app, several agents
+    can claim at once and each gets a different card.
+  - The Sooner list by default; `--later` or `--all` for the others. On a local file, `-o NAME`
+    says who is picking up, and `--claim` needs it.
+  - `--json` prints `{"card": ...}`, with `null` when there's nothing to pick up.
+  - Needs a web app version from 26-Dec-2026 or later.
+- `cards agent-guide` prints a section for AGENTS.md (or CLAUDE.md) that teaches a coding agent
+  to use cards.
+  - It covers the rules (`--json`, no prompts), what to check at the start of a session, and
+    when to hand a card off.
+  - `--write PATH` puts it in the file, replacing an earlier guide there or adding it at the end.
+  - `--agent NAME` makes it check what's waiting on that owner name, and `--developer NAME`
+    sets who the agent hands cards to (`me` by default).
+- `cards mcp` runs an MCP server, so agents can use cards as tools.
+  - For agents that work better with tools than with a command line.
+  - Tools: list, search, details, add, update, start, park, finish, next, waiting, handoff,
+    comment and projects, with the same options as the CLI's commands.
+  - No new dependencies.
 - Card JSON gains `depends_on`, `waiting_on`, `waiting_on_owner` and `handoff`.
 
 ### Changed
 
 - Starting or finishing a card, or giving it another owner, clears its handoff marker.
-  On a local file, `cards update N --state "in prog"` (or done) clears it too.
+  - On a local file, `cards update N --state "in prog"` (or done) clears it too.
 
 ## [3.4.0] - 24-Dec-2026
 
