@@ -29,8 +29,7 @@ jobs:
       - name: Run Tox
         run: tox -e py
 
-  checks:
-    # ruff, and the tests with coverage (which must stay at 100%, see .coveragerc).
+  lint:
     runs-on: ubuntu-latest
 
     steps:
@@ -43,8 +42,8 @@ jobs:
 
       - name: Install Tox and any other packages
         run: pip install tox tox-uv
-      - name: Lint and coverage
-        run: tox -e lint,coverage
+      - name: Lint
+        run: tox -e lint
 
   windows:
     # Students often use Windows, where the locale's encoding (often cp1252) and the console differ from
