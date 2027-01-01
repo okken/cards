@@ -64,6 +64,9 @@ TEMPLATE_END
 ### Changed
 
 - Local cards are stored with Python's `sqlite3` instead of TinyDB.
+  - Several people or agents can use the same local file at once. Every change is a
+    transaction, so none is lost when two processes write at the same moment, and
+    `cards next --claim` gives each of them a different card.
 
 ## [3.5.0] - 27-Dec-2026
 

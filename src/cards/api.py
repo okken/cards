@@ -6,6 +6,7 @@ from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import datetime, timezone
+from functools import wraps
 
 from .db import DB
 
@@ -129,11 +130,24 @@ class MissingNote(CardsException):
     """A handoff needs a note saying what the new owner is asked to do."""
 
 
+def _atomic(method):
+    """Run a CardsDB method as one transaction, so other processes using the same file can't change the cards
+    between its steps (like picking the next card and claiming it)."""
+
+    @wraps(method)
+    def in_transaction(self, *args, **kwargs):
+        with self._db.transaction():
+            return method(self, *args, **kwargs)
+
+    return in_transaction
+
+
 class CardsDB:
     def __init__(self, db_path):
         self._db_path = db_path
         self._db = DB(db_path, ".cards_db")
 
+    @_atomic
     def add_card(self, card: Card) -> int:
         """Add a card, return the id of card."""
         if not card.summary:
@@ -184,17 +198,18 @@ class CardsDB:
         ]
         return min(candidates, key=Card.sort_key, default=None)
 
+    @_atomic
     def claim_next(self, owner: str, card_list: str = "sooner") -> Card | None:
         """Start the next card (see next_card) and make owner its owner, in one step; return it, or None.
 
-        A local database has one user at a time, so unlike the web app this doesn't guard against two claims
-        at the same moment."""
+        It's one transaction, so when several processes claim at once, each gets a different card."""
         card = self.next_card(owner, card_list)
         if card is None:
             return None
         self.update_card(card.id, Card(owner=owner, state="in prog"))
         return self.get_card(card.id)
 
+    @_atomic
     def update_card(self, card_id: int, card_mods: Card) -> None:
         """Update a card with modifications.
 
@@ -221,6 +236,7 @@ class CardsDB:
         item = self._db.read(card_id)
         return item is not None and card_mods.owner != (item.get("owner") or "")
 
+    @_atomic
     def handoff(self, card_id: int, to: str, note: str, state: str = "parked") -> Card:
         """Hand a card to `to` with a note: they own it, it's parked (or todo), and it's marked as waiting on them.
 
@@ -259,6 +275,7 @@ class CardsDB:
 
     pause = park  # the old name, before 3.3
 
+    @_atomic
     def finish(self, card_id: int, remove_links: bool = False):
         """Set a card state to 'done'. With remove_links, it no longer depends on the cards it was still waiting
         on."""
@@ -277,6 +294,7 @@ class CardsDB:
         """Move a card back to the Sooner list (priority normal)."""
         self.update_card(card_id, Card(state=None, priority="normal"))
 
+    @_atomic
     def delete_card(self, card_id: int) -> None:
         """Remove a card from db with given card_id."""
         try:

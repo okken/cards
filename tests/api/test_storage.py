@@ -1,5 +1,6 @@
 """The local SQLite file, and importing the TinyDB file that cards used before 3.6."""
 import json
+import threading
 
 import pytest
 
@@ -105,3 +106,95 @@ def test_broken_tinydb_file_is_not_imported(tmp_path):
     with pytest.raises(ValueError, match="Can't read the cards in"):
         cards.CardsDB(tmp_path)
     assert sorted(p.name for p in tmp_path.iterdir()) == [".cards_db.json"]
+
+
+# Several processes (people and agents) using the same file at once. Each thread has its own CardsDB, with its own
+# connection to the file, as separate processes would.
+
+
+def run_together(n, func):
+    """Run func(i) in n threads at once; return the results in order, or raise the first error."""
+    barrier = threading.Barrier(n)
+    results = [None] * n
+    errors = []
+
+    def run(i):
+        try:
+            barrier.wait()
+            results[i] = func(i)
+        except Exception as exc:  # noqa: BLE001 - passed on to the test
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if errors:
+        raise errors[0]
+    return results
+
+
+def test_claims_at_once_get_different_cards(tmp_path):
+    db = cards.CardsDB(tmp_path)
+    for n in range(8):
+        db.add_card(Card(f"task {n}"))
+
+    def claim(i):
+        agent = cards.CardsDB(tmp_path)
+        try:
+            card = agent.claim_next(f"agent{i}")
+            return card.id if card else None
+        finally:
+            agent.close()
+
+    claimed = run_together(8, claim)
+    assert sorted(claimed) == list(range(1, 9))
+    assert {c.owner for c in db.list_cards()} == {f"agent{i}" for i in range(8)}
+    db.close()
+
+
+def test_changes_at_once_are_all_kept(tmp_path):
+    db = cards.CardsDB(tmp_path)
+    db.add_card(Card("shared"))
+    fields = [Card(owner="brian", state=None), Card(priority="high", state=None), Card(details="notes", state=None)]
+
+    def change(i):
+        other = cards.CardsDB(tmp_path)
+        try:
+            for _ in range(20):
+                other.update_card(1, Card(**{k: v for k, v in fields[i].to_dict().items() if v is not None}))
+                other.add_card(Card(f"from {i}"))
+        finally:
+            other.close()
+
+    run_together(3, change)
+    card = db.get_card(1)
+    assert (card.owner, card.priority, card.details) == ("brian", "high", "notes")
+    assert db.count() == 61
+    assert sorted(c.id for c in db.list_cards()) == list(range(1, 62))
+    db.close()
+
+
+def test_a_failed_change_leaves_nothing_behind(tmp_path):
+    db = cards.CardsDB(tmp_path)
+    db.add_card(Card("a"))
+    with pytest.raises(RuntimeError), db._db.transaction():
+        db._db.update(1, {"summary": "changed"})
+        raise RuntimeError
+    assert db.get_card(1).summary == "a"
+    db.close()
+
+
+def test_imports_at_once_import_once(tmp_path):
+    write_tinydb(tmp_path, {str(n): {"summary": f"old {n}", "owner": "", "state": "todo", "id": n} for n in range(1, 4)})
+
+    def open_and_count(i):
+        db = cards.CardsDB(tmp_path)
+        try:
+            return db.count()
+        finally:
+            db.close()
+
+    assert run_together(4, open_and_count) == [3, 3, 3, 3]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".cards_db.json", ".cards_db.sqlite"]
