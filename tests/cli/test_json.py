@@ -12,12 +12,6 @@ from cards_cli_helper import CliRunner
 runner = CliRunner()
 
 
-@pytest.fixture(autouse=True)
-def patch_db_for_cards_cli(tmp_db_path, monkeypatch):
-    """Make the CLI use the temporary directory"""
-    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
-
-
 def run(command_string, input=None):
     """(exit code, stdout, stderr)"""
     result = runner.invoke(app, shlex.split(command_string), input=input)
@@ -236,6 +230,11 @@ def test_details_append_to_nothing(cards_db):
     i = cards_db.add_card(cards.Card("noted"))
     run(f"details {i} --append first")
     assert cards_db.get_card(i).details == "first"
+
+
+def test_details_append_json(cards_db):
+    i = cards_db.add_card(cards.Card("noted", details="first"))
+    assert run_json(f"details {i} --append second --json")["card"]["details"] == "first\n\nsecond"
 
 
 def test_details_only_one_change(cards_db):

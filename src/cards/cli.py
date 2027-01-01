@@ -11,7 +11,7 @@ from typing import List, Optional
 import cards
 from cards import agent_guide, terminal
 from cards.cliparser import App, Context, Option
-from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
+from cards.output import OUTPUT, card_to_json, emit, fail, interactive, printable, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
 from cards.table import Table
 
@@ -62,9 +62,11 @@ def dependency_numbers(values: Optional[List[str]]) -> Optional[List[int]]:
 def read_text_file(path: str) -> str:
     """The text of a file, or of stdin for "-", without trailing newlines."""
     try:
-        text = sys.stdin.read() if path == "-" else pathlib.Path(path).read_text()
+        text = sys.stdin.read() if path == "-" else pathlib.Path(path).read_text(encoding="utf-8")
     except OSError as exc:
         fail("error", f"Can't read {path}: {exc.strerror}")
+    except UnicodeDecodeError:
+        fail("error", f"Can't read {path}: it isn't UTF-8 text.")
     return text.rstrip("\n")
 
 
@@ -307,7 +309,7 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
     listed_project = getattr(db, "listed_project", None)
     all_projects = isinstance(db, RemoteCardsDB) and listed_project is None
     if listed_project:
-        print(f"Project: {listed_project}")
+        print(f"Project: {printable(listed_project)}")
     table = Table()
     table.add_column("ID")
     table.add_column("state")
@@ -380,9 +382,9 @@ def next_cmd(
         elif card is None:
             print("Nothing to pick up: no to-do cards that are yours or no one's and aren't waiting on others.")
         elif claim:
-            print(f"Claimed card {card.id}: {card.summary}")
+            print(f"Claimed card {card.id}: {printable(card.summary)}")
         else:
-            print(f"{card.id}: {card.summary}")
+            print(f"{card.id}: {printable(card.summary)}")
             print("Take it with: cards next --claim" + ("" if web_app else " -o NAME"))
 
 
@@ -499,7 +501,7 @@ def handoff(
         if OUTPUT.json:
             emit({"card": card_to_json(card)})
         else:
-            print(f"Handed card {card_id} to {card.owner}.")
+            print(f"Handed card {card_id} to {printable(card.owner)}.")
 
 
 @app.command()
@@ -526,7 +528,10 @@ def details(
     with cards_db() as db:
         card = db.get_card(card_id)
         if append is not None:
-            new_details = f"{card.details}\n\n{append}" if card.details else append
+            db.append_details(card_id, append)
+            if OUTPUT.json:
+                emit_card(db, card_id)
+            return
         if edit:
             edited = terminal.edit(card.details or "")
             if edited is None:
@@ -557,33 +562,34 @@ def details(
                 }
             )
             return
-        print(f"{card.id}: {card.summary}")
+        # Card text can come from teammates and their agents, so it's printed through printable().
+        print(f"{card.id}: {printable(card.summary)}")
         print()
         if card.depends_on:
             print("Depends on:")
             for number in card.depends_on:
-                print(f"  {dependency_line(db, number)}")
+                print(f"  {printable(dependency_line(db, number))}")
             print()
-        print(card.details if card.details else "(no details)")
+        print(printable(card.details) if card.details else "(no details)")
         if card.handoff:
             print()
-            by = handoff_by(card.handoff) or "someone"
+            by = printable(handoff_by(card.handoff) or "someone")
             when = local_time(card.handoff["at"]) if card.handoff.get("at") else ""
             if card.waiting_on_owner:
-                print(f"Waiting on {card.owner or 'its owner'}: handed over by {by}, {when}:")
+                print(f"Waiting on {printable(card.owner or 'its owner')}: handed over by {by}, {when}:")
             else:
                 print(f"Last handoff, by {by}, {when}:")
             for line in (card.handoff.get("note") or "").splitlines():
-                print(f"    {line}")
+                print(f"    {printable(line)}")
         if comments:
             print()
             print("Comments:")
             for c in comments:
                 author = c["author"]["name"] if c.get("author") else "Someone"
                 print()
-                print(f"  {author}, {local_time(c['created_at'])}:")
+                print(f"  {printable(author)}, {local_time(c['created_at'])}:")
                 for line in c["text"].splitlines():
-                    print(f"    {line}")
+                    print(f"    {printable(line)}")
 
 
 def dependency_line(db, number: int) -> str:
@@ -857,10 +863,10 @@ def owner_not_found(exc):
     """Fail with the web app's suggestions for who was meant."""
     suggestions = [{"email": email, "name": name} for email, name in exc.suggestions]
     if not OUTPUT.json and suggestions:
-        print(f"Error: {exc.message}")
+        print(f"Error: {printable(exc.message)}")
         print("Did you mean:")
         for s in suggestions:
-            print(f"  {s['name']} ({s['email']})")
+            print(printable(f"  {s['name']} ({s['email']})"))
         raise SystemExit(6)
     fail("owner_not_found", exc.message, owner=exc.owner, suggestions=suggestions)
 
@@ -881,12 +887,12 @@ def pick_owner(exc):
     """Ask which suggested team member was meant; return their email."""
     if len(exc.suggestions) == 1:
         email, name = exc.suggestions[0]
-        if terminal.confirm(f"'{exc.owner}' isn't a team member. Did you mean {name} ({email})?"):
+        if terminal.confirm(printable(f"'{exc.owner}' isn't a team member. Did you mean {name} ({email})?")):
             return email
         raise SystemExit(1)
-    print(exc.message)
+    print(printable(exc.message))
     for number, (email, name) in enumerate(exc.suggestions, start=1):
-        print(f"  {number}: {name} ({email})")
+        print(printable(f"  {number}: {name} ({email})"))
     choice = terminal.prompt_int("Which one? (0 to cancel)", default=0)
     if 1 <= choice <= len(exc.suggestions):
         return exc.suggestions[choice - 1][0]

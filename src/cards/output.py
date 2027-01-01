@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import unicodedata
 from typing import NoReturn
 
 from .api import Card
@@ -65,6 +66,17 @@ def card_to_json(card: Card) -> dict:
     }
 
 
+def printable(text: str, keep: str = "\n\t") -> str:
+    """text with its control characters, other than those in keep, shown as "\ufffd".
+
+    Summaries, notes and comments can come from teammates and their agents through the web app. Printed as they
+    are, an escape sequence in one could recolor the terminal, move the cursor to hide lines, or change the window
+    title. Only control characters (Unicode category Cc) are replaced, not everything str.isprintable() rejects,
+    which would also break emoji made with zero-width joiners. JSON output needs none of this: json.dumps escapes
+    control characters."""
+    return "".join("\ufffd" if unicodedata.category(ch) == "Cc" and ch not in keep else ch for ch in text)
+
+
 def emit(data) -> None:
     """Print one JSON document on stdout."""
     print(json.dumps(data))
@@ -79,5 +91,5 @@ def fail(code: str, message: str, **extra) -> NoReturn:
     if OUTPUT.json:
         print(json.dumps({"error": {"code": code, "message": message, **extra}}), file=sys.stderr)
     else:
-        print(f"Error: {message}")
+        print(f"Error: {printable(message)}")
     raise SystemExit(EXIT_CODES[code])

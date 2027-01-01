@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
@@ -42,6 +43,7 @@ PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+INTERNAL_ERROR = -32603
 
 INSTRUCTIONS = (
     "Cards is a to-do list shared by a developer and their coding agents. Each card has a number, a summary,"
@@ -163,7 +165,8 @@ class Tool:
 
 def _whole_number(name: str, value):
     """A card number. It may come as a string ("12" or "#12"), as some clients send them that way."""
-    if isinstance(value, str) and value.strip().lstrip("#").isdigit():
+    # [0-9], not str.isdigit(): "²" is a digit to isdigit() but not to int().
+    if isinstance(value, str) and re.fullmatch(r"#?[0-9]+", value.strip()):
         value = int(value.strip().lstrip("#"))
     if isinstance(value, bool) or not isinstance(value, int):
         raise ToolError(f"{name} must be a whole number, not {value!r}.", "usage")
@@ -254,17 +257,15 @@ def update_tool(db, args):
         raise ToolError(f"Give at least one of {', '.join(UPDATE_FIELDS)} to change.", "usage")
     if "details" in args and "append_details" in args:
         raise ToolError("Use only one of details and append_details.", "usage")
-    details = args.get("details")
     if "append_details" in args:
-        old = db.get_card(card_id).details
-        details = f"{old}\n\n{args['append_details']}" if old else args["append_details"]
+        db.append_details(card_id, args["append_details"])
     db.update_card(
         card_id,
         Card(
             args.get("summary"),
             args.get("owner"),
             state=args.get("state"),
-            details=details,
+            details=args.get("details"),
             priority=args.get("priority"),
             project=args.get("project"),
             depends_on=args.get("depends_on"),
@@ -423,8 +424,8 @@ TOOLS = {
         Tool(
             "next",
             "The card to pick up next: the top to-do card that's yours or no one's and isn't waiting on other"
-            " cards. With claim, start it and make it yours in one step; with the web app, several agents can"
-            ' claim at once and each gets a different card. Returns {"card": ...}, null when there\'s none.',
+            " cards. With claim, start it and make it yours in one step; several agents can claim at once and"
+            ' each gets a different card. Returns {"card": ...}, null when there\'s none.',
             next_tool,
             {
                 "claim": {"type": "boolean", "description": "Start the card and make it yours."},
@@ -549,6 +550,8 @@ class MCPServer:
             return _response(request_id, method(params))
         except ProtocolError as exc:
             return _error(request_id, exc.code, exc.message)
+        except Exception as exc:  # noqa: BLE001 - the last resort: no one message may stop the server
+            return _error(request_id, INTERNAL_ERROR, f"Internal error: {type(exc).__name__}: {exc}")
 
     def initialize(self, params) -> dict:
         requested = params.get("protocolVersion")
@@ -583,6 +586,8 @@ class MCPServer:
             db = self._open_db(project)
         except ConfigError as exc:
             raise ToolError(str(exc)) from exc
+        except Exception as exc:  # like a cards_db folder it can't create: this call fails, the server goes on
+            raise ToolError(f"Can't open the cards database: {type(exc).__name__}: {exc}") from exc
         try:
             return tool.run(db, args)
         except ToolError:

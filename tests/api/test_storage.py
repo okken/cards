@@ -198,3 +198,22 @@ def test_imports_at_once_import_once(tmp_path):
 
     assert run_together(4, open_and_count) == [3, 3, 3, 3]
     assert sorted(p.name for p in tmp_path.iterdir()) == [".cards_db.json", ".cards_db.sqlite"]
+
+
+def test_appends_at_once_are_all_kept(tmp_path):
+    """Reading the details and writing them back is one transaction, so no note is lost."""
+    db = cards.CardsDB(tmp_path)
+    db.add_card(Card("shared"))
+
+    def append(i):
+        other = cards.CardsDB(tmp_path)
+        try:
+            for n in range(10):
+                other.append_details(1, f"note {i}.{n}")
+        finally:
+            other.close()
+
+    run_together(4, append)
+    notes = db.get_card(1).details.split("\n\n")
+    assert sorted(notes) == sorted(f"note {i}.{n}" for i in range(4) for n in range(10))
+    db.close()

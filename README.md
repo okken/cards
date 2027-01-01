@@ -315,8 +315,8 @@ the guide, and use names when you claim and hand off:
 
 Handoff notes go into the card's details, since local cards have no comments, and
 `cards waiting` without `-o` lists everyone's. Comments, projects, the phone and web views,
-and handoff emails need the web app. So does running several agents at once: locally, two
-claims at the same moment can get the same card.
+and handoff emails need the web app. Several agents can share the local file at once: each
+change is a transaction, and two claims at the same moment get different cards.
 
 Using cards from scripts and agents
 -----------------------------------

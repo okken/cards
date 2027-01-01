@@ -11,11 +11,6 @@ from cards_cli_helper import CliRunner
 runner = CliRunner()
 
 
-@pytest.fixture(autouse=True)
-def patch_db_for_cards_cli(tmp_db_path, monkeypatch):
-    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
-
-
 def run(command_string, input=None):
     """(exit code, stdout, stderr)"""
     result = runner.invoke(app, shlex.split(command_string), input=input)

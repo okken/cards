@@ -15,6 +15,8 @@ import shutil
 import unicodedata
 from dataclasses import dataclass
 
+from .output import printable
+
 
 @dataclass
 class Column:
@@ -33,8 +35,9 @@ class Table:
         self.columns.append(Column(header, justify, no_wrap, max_width))
 
     def add_row(self, *cells: str | None):
-        """A row of cells; None is an empty cell."""
-        self.rows.append(["" if cell is None else str(cell) for cell in cells])
+        """A row of cells; None is an empty cell. Control characters show as "\ufffd" (see printable), and tabs
+        as spaces, so a cell can't upset the terminal or the layout."""
+        self.rows.append(["" if cell is None else printable(str(cell).replace("\t", " "), keep="\n") for cell in cells])
 
     def render(self, width: int | None = None) -> str:
         """The table as text, ending with a newline, fitted to width (the terminal's width by default)."""

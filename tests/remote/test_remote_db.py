@@ -138,3 +138,14 @@ def test_bad_priority_error(remote_db):
     i = remote_db.add_card(Card("x"))
     with pytest.raises(RemoteError, match="not a valid choice"):
         remote_db.update_card(i, Card(state=None, priority="urgent"))
+
+
+def test_append_details(remote_db, fake_api):
+    i = remote_db.add_card(Card("noted", details="first"))
+    remote_db.append_details(i, "second")
+    assert remote_db.get_card(i).details == "first\n\nsecond"
+
+
+def test_append_details_invalid_id(remote_db):
+    with pytest.raises(InvalidCardId):
+        remote_db.append_details(99, "lost")

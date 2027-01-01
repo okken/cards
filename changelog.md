@@ -98,6 +98,17 @@ TEMPLATE_END
   page) is a clear error.
 - A wrong `CARDS_TEAM` now says the team isn't found, with the teams you can use, instead of
   "Invalid card id" for commands that take a card number.
+- Card text from the web app (summaries, details, handoff notes, comments, names) is printed
+  with its control characters shown as `�`, so an escape sequence in it can't recolor the
+  terminal, hide lines or change the window title. `--json` output was already safe.
+- `cards details --append` and the MCP server's `append_details` add the note in one transaction
+  on a local file, so two agents appending at once both keep their notes. (With the web app it's
+  still read then write; use comments for notes there.)
+- The MCP server keeps running after any one bad message. A card number like "²" stopped it, and
+  so could a local database it couldn't open.
+- `cards agent-guide --write` and `--set-file`/`--message-file` read and write UTF-8 on every
+  platform, instead of the locale's encoding (often cp1252 on Windows).
+- The tests no longer create `~/cards_db` in the home folder of whoever runs them.
 
 ## [3.5.0] - 27-Dec-2026
 
