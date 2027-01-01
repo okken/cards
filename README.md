@@ -210,6 +210,10 @@ To use a team's cards on the Cards web app instead, set these. There's a step by
     export CARDS_TEAM=<team slug, as in /a/<team slug>/ in web app URLs>
     export CARDS_API_KEY=<an API key from your profile page in the web app>
 
+`CARDS_URL` has to start with `https://` (or `http://localhost`), so the API key isn't
+sent in clear text. cards doesn't follow redirects, so the key only goes where `CARDS_URL`
+points: if the web app redirects, cards says where to point it instead.
+
 The commands work the same way. `cards config` shows which web app and team
 you're using. Owners are team members: use `-o me`, or a member's email or
 name. If an owner doesn't match anyone on the team, cards asks who you meant:

@@ -26,7 +26,7 @@ def test_add_and_list(remote_env):
 
 
 def test_config_shows_web_app(remote_env):
-    assert run("config")[1].strip() == "http://cards.test (team: sox)"
+    assert run("config")[1].strip() == "https://cards.test (team: sox)"
 
 
 def test_count(remote_env):
@@ -107,6 +107,14 @@ def test_needs_team_and_key(remote_env, monkeypatch, missing):
     code, out = run("list")
     assert code == 1
     assert "CARDS_TEAM and CARDS_API_KEY" in out
+
+
+def test_refuses_plain_http(remote_env, monkeypatch):
+    """http:// would send the API key in clear text."""
+    monkeypatch.setenv("CARDS_URL", "http://cards.test")
+    code, out = run("list")
+    assert code == 1
+    assert out.startswith("Error: CARDS_URL must start with https://")
 
 
 def test_update_state(remote_env):
@@ -284,7 +292,7 @@ def test_json_projects_and_config(remote_env, monkeypatch):
     assert run_json("projects add Docs --json") == {"project": {"name": "Docs"}}
     assert run_json("config --json") == {
         "backend": "web",
-        "url": "http://cards.test",
+        "url": "https://cards.test",
         "team": "sox",
         "project": "General",
     }
@@ -319,7 +327,7 @@ def test_team_not_found_exit_code(remote_env, monkeypatch):
 
 def test_unreachable_exit_code(remote_env, monkeypatch):
     def unreachable(self, *args, **kwargs):
-        raise RemoteError("Can't reach http://cards.test: refused", code="unreachable")
+        raise RemoteError("Can't reach https://cards.test: refused", code="unreachable")
 
     monkeypatch.setattr(RemoteCardsDB, "_request", unreachable)
     code, out, _ = run_full("count")

@@ -3,6 +3,7 @@ CardsDB stand-in that uses the Cards web app's API instead of a local file.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -37,6 +38,45 @@ NO_HANDOFF = (
 ).format(version=__version__)
 
 
+# http:// sends the API key in clear text, so CARDS_URL must be https://, except for a web app on this computer.
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def check_url(url: str) -> None:
+    """Raise ValueError if url isn't a web app address cards will send the API key to."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https" and parts.hostname:
+        return
+    if parts.scheme == "http" and parts.hostname in LOCAL_HOSTS:
+        return
+    raise ValueError(
+        f"CARDS_URL must start with https:// (it's {url!r}), so your API key isn't sent in clear text."
+        " http:// is only allowed for localhost."
+    )
+
+
+class _DontFollowRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib follows redirects on its own, and sends every header along, the API key included, to wherever the
+    redirect points: another host, or plain http. It also turns a redirected POST into a GET with no body. So cards
+    follows none: returning None here makes a redirect come back as an HTTPError with its 3xx status."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_DontFollowRedirects)
+
+
+def _open(request: urllib.request.Request) -> tuple[int, bytes, str | None]:
+    """Send a request; return its status, body and Location header. An HTTP error status is an answer too."""
+    try:
+        with _OPENER.open(request, timeout=30) as response:
+            return response.status, response.read(), None
+    except urllib.error.HTTPError as error:
+        with error:
+            return error.code, error.read(), error.headers.get("Location")
+
+
 class RemoteError(CardsException):
     """The web app couldn't be reached, or refused the request.
 
@@ -65,7 +105,10 @@ class RemoteCardsDB:
     """Same interface as CardsDB, backed by /a/<team>/api/cards/ on the Cards web app."""
 
     def __init__(self, url: str, team: str, api_key: str, project: str | None = None):
-        """`project` is a project's name, "all", or None for the team's default project."""
+        """`project` is a project's name, "all", or None for the team's default project.
+
+        Raises ValueError for a url that isn't https:// (see check_url)."""
+        check_url(url)
         self._url = url.rstrip("/")
         self._team = team
         self._api_key = api_key
@@ -94,19 +137,46 @@ class RemoteCardsDB:
         if data is not None:
             request.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, _parse(error.read())
-        except urllib.error.URLError as error:
-            raise RemoteError(f"Can't reach {self._url}: {error.reason}", code="unreachable") from error
+            status, raw, location = _open(request)
+        except (OSError, http.client.HTTPException) as error:
+            # URLError (can't connect) is an OSError; so is a timeout while reading the answer. A dropped
+            # connection is an HTTPException.
+            reason = getattr(error, "reason", None) or error
+            raise RemoteError(f"Can't reach {self._url}: {reason}", code="unreachable") from error
+        if 300 <= status < 400:
+            raise RemoteError(self._redirect_message(url, location))
+        return status, _parse(raw)
+
+    def _redirect_message(self, url: str, location: str | None) -> str:
+        """What to do about a redirect: usually CARDS_URL is close but not quite (http, or a missing www)."""
+        if not location:
+            return f"{self._url} answered with a redirect, which cards doesn't follow. Check CARDS_URL."
+        target = urllib.parse.urljoin(url, location).split("?")[0]
+        path = url[len(self._url):].split("?")[0]
+        if path and target.endswith(path):
+            return (
+                f"CARDS_URL redirects to {target[: -len(path)]}. Set CARDS_URL to that:"
+                " cards doesn't follow redirects, so your API key only goes where you point it."
+            )
+        return (
+            f"{url} redirects to {target}, and cards doesn't follow redirects, so your API key only goes where"
+            " you point it. Check CARDS_URL."
+        )
 
     def _check(self, status: int, payload, card_id: int | None = None, owner: str = ""):
-        """Turn error responses into exceptions."""
-        if status < 400:
+        """Turn error responses into exceptions. Only a 2xx status with JSON (or no body) is a success."""
+        if 200 <= status < 300:
+            if isinstance(payload, str):
+                raise RemoteError(
+                    f"{self._url} didn't answer in JSON, so it may not be the Cards web app, or a proxy or sign-in"
+                    " page is in the way. Check CARDS_URL."
+                )
             return
         if status == 404 and card_id is not None:
+            # A wrong CARDS_TEAM gives a 404 too, so check the team before blaming the card.
+            teams = self._teams()
+            if teams is not None and self._team not in {team.get("slug") for team in teams}:
+                raise RemoteError(self._team_not_found(teams), code="not_allowed")
             raise InvalidCardId(card_id)
         if status in (401, 403):
             raise RemoteError(
@@ -149,19 +219,25 @@ class RemoteCardsDB:
             raise RemoteError(_message(payload["state"]))
         raise RemoteError(f"Request failed ({status}): {payload}")
 
-    def _team_not_found(self) -> str:
+    def _teams(self) -> list[dict] | None:
+        """The teams the API key can use (dicts with slug and name), or None if the web app doesn't say."""
+        try:
+            status, payload = self._send("GET", f"{self._url}/teams/api/teams/")
+        except RemoteError:
+            return None
+        teams = payload.get("results", payload) if isinstance(payload, dict) else payload
+        return teams if status == 200 and isinstance(teams, list) else None
+
+    def _team_not_found(self, teams: list[dict] | None = None) -> str:
         """The error for a CARDS_TEAM that doesn't match a team, listing the teams the API key can use."""
         message = f"Team '{self._team}' not found at {self._url}."
         hint = (
             "CARDS_TEAM is the team's short name from its web address (/a/<team>/), which can change"
             " when the team is renamed."
         )
-        try:
-            status, payload = self._send("GET", f"{self._url}/teams/api/teams/")
-        except RemoteError:
-            status, payload = None, None
-        teams = payload.get("results", payload) if isinstance(payload, dict) else payload
-        if status != 200 or not isinstance(teams, list) or not teams:
+        if teams is None:
+            teams = self._teams()
+        if not teams:
             return f"{message}\n{hint}"
         width = max(len(t["slug"]) for t in teams)
         listed = "\n".join(f"  {t['slug']:<{width}}  ({t['name']})" for t in teams)

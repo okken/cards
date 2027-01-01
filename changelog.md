@@ -60,6 +60,8 @@ TEMPLATE_END
   - The first time cards runs, it copies your cards from the old file into the new one,
     keeping their numbers. The old file is left as it is, as a backup, and isn't read again.
   - Going back to an older cards version reads the old file, without changes made since.
+- `CARDS_URL` must start with `https://` (`http://` still works for `localhost`), so the API key
+  is never sent in clear text.
 
 ### Changed
 
@@ -82,6 +84,20 @@ TEMPLATE_END
 
 - The `tinydb`, `typer` and `rich` dependencies, and the packages they installed with cards
   (`click`, `shellingham`, `markdown-it-py`, `mdurl`, `pygments` and `typing-extensions`).
+
+### Fixed
+
+- With the web app, cards no longer follows redirects. Python's `urllib` sent the API key along to
+  wherever a redirect pointed, even another host or plain `http://`, and turned a redirected
+  `add` into a GET that added nothing. Now a redirect is an error that says where `CARDS_URL`
+  should point, like "CARDS_URL redirects to https://www.example.com. Set CARDS_URL to that".
+- A redirect or other answer outside 2xx is no longer taken as success, so `update`, `delete`
+  and `later` can't quietly change nothing.
+- A timeout or dropped connection while reading the web app's answer is the "unreachable" error
+  (exit code 5) instead of a traceback, and an answer that isn't JSON (a proxy or Wi-Fi sign-in
+  page) is a clear error.
+- A wrong `CARDS_TEAM` now says the team isn't found, with the teams you can use, instead of
+  "Invalid card id" for commands that take a card number.
 
 ## [3.5.0] - 27-Dec-2026
 
