@@ -113,6 +113,19 @@ def test_update_state_invalid(cards_db):
     assert cards_db.get_card(i).state == "todo"
 
 
+@pytest.mark.parametrize("state", ["bogus", "closed"])
+def test_list_state_invalid(cards_db, state):
+    """It used to list nothing, quietly."""
+    assert cards_cli(f"list -s {state}") == (
+        f"Error: --state must be open, all, todo, in prog, parked or done, not {state!r}."
+    )
+
+
+@pytest.mark.parametrize("state", ["open", "all", "todo", "parked", "blocked"])
+def test_list_state_valid(cards_db, state):
+    assert not cards_cli(f"list -s {state}").startswith("Error")
+
+
 expected_output = """\
 
   ID   state   summary    

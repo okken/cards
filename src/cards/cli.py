@@ -210,6 +210,8 @@ def list_cards(
     List open cards (use -s all to include done ones) on the Sooner list (or --later, or --all).
     """
     use_json(json_out)
+    if state not in ("open", "all", *cards.STATES, *cards.api.OLD_STATES):
+        fail("usage", f"--state must be open, all, todo, in prog, parked or done, not {state!r}.")
     wanted = priority_value(priority, later)
     with cards_db(project) as db:
         db_state = None if state in ("open", "all") else state

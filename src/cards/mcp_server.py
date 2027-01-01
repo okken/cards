@@ -107,6 +107,8 @@ class Tool:
     required: tuple = ()
     read_only: bool = False
     idempotent: bool = False
+    # Can undo someone's work, like replacing the details or giving the card away, so clients may ask first.
+    destructive: bool = False
     # With the web app and no project given, look in every project (as `cards waiting` does).
     all_projects: bool = False
 
@@ -122,7 +124,7 @@ class Tool:
             },
             "annotations": {
                 "readOnlyHint": self.read_only,
-                "destructiveHint": False,
+                "destructiveHint": self.destructive,
                 "idempotentHint": self.read_only or self.idempotent,
                 "openWorldHint": False,
             },
@@ -401,6 +403,7 @@ TOOLS = {
                 },
             },
             required=("card_id",),
+            destructive=True,
         ),
         Tool("start", "Set a card's state to in prog. Returns the card.", state_tool("start"),
              {"card_id": CARD_ID}, required=("card_id",), idempotent=True),
@@ -461,6 +464,7 @@ TOOLS = {
                 "todo": {"type": "boolean", "description": "Hand it over as todo instead of parked."},
             },
             required=("card_id", "to", "note"),
+            destructive=True,
         ),
         Tool(
             "comment",

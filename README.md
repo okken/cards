@@ -292,7 +292,11 @@ AGENTS.md, and run the command again after upgrading cards to update the section
 command line. Give it the same settings, since some clients don't pass their environment on:
 
     $ claude mcp add --env CARDS_URL=https://cards.pythontest.com --env CARDS_TEAM=<team slug> \
-        --env CARDS_API_KEY=<the agent's API key> --env CARDS_PROJECT=<project> cards -- cards mcp
+        --env CARDS_API_KEY="$CARDS_API_KEY" --env CARDS_PROJECT=<project> cards -- cards mcp
+
+`"$CARDS_API_KEY"` takes the key from step 3's environment, so it isn't typed into your shell
+history. The client still saves it in plain text in its own config file, so keep that file
+private.
 
 The MCP server tells the agent how to use its tools, so it doesn't need the AGENTS.md
 guide, but having both does no harm.

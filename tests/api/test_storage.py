@@ -217,3 +217,22 @@ def test_appends_at_once_are_all_kept(tmp_path):
     notes = db.get_card(1).details.split("\n\n")
     assert sorted(notes) == sorted(f"note {i}.{n}" for i in range(4) for n in range(10))
     db.close()
+
+
+def test_unknown_stored_fields_are_ignored(tmp_path):
+    """A hand edit, or a file written by a newer cards, may have fields this version doesn't know."""
+    db = cards.CardsDB(tmp_path)
+    db.add_card(Card("old"))
+    db._db.update(1, {"colour": "blue"})
+    assert db.get_card(1).summary == "old"
+    assert [c.summary for c in db.list_cards()] == ["old"]
+    db.close()
+
+
+def test_the_id_is_the_rows(tmp_path):
+    db = cards.CardsDB(tmp_path)
+    assert db.add_card(Card("one")) == 1
+    assert db.add_card(Card("two")) == 2
+    assert "id" not in Card("x").stored_dict()
+    assert db.get_card(2).id == 2
+    db.close()

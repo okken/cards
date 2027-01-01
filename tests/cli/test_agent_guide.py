@@ -50,7 +50,14 @@ def test_agent_and_developer_names():
     out = guide('agent-guide --agent Claude --developer "Brian Okken"')
     assert "`cards waiting -o Claude --json`" in out
     assert "`cards list -o Claude --json` instead" in out
-    assert 'cards handoff N --to "Brian Okken" -m' in out
+    assert "cards handoff N --to 'Brian Okken' -m" in out
+
+
+def test_names_are_quoted_for_the_shell():
+    """The agent copies these commands and runs them, so a name with shell characters must stay one word."""
+    out = guide("agent-guide --agent 'a;b' --developer '$HOME'")
+    assert "`cards waiting -o 'a;b' --json`" in out
+    assert "cards handoff N --to '$HOME' -m" in out
 
 
 def test_json_prints_the_guide():

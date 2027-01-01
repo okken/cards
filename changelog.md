@@ -79,6 +79,8 @@ TEMPLATE_END
   - Usage errors keep their wording, like `Error: Missing argument 'SUMMARY...'.`, and still
     exit with 2.
   - `$EDITOR` (or `$VISUAL`) can include options, like `code --wait`.
+- `import cards` loads just the library, not the command line. The `cards` command runs
+  `cards.cli:app`; `cards.app` is gone (use `from cards.cli import app`).
 
 ### Removed
 
@@ -109,6 +111,15 @@ TEMPLATE_END
 - `cards agent-guide --write` and `--set-file`/`--message-file` read and write UTF-8 on every
   platform, instead of the locale's encoding (often cp1252 on Windows).
 - The tests no longer create `~/cards_db` in the home folder of whoever runs them.
+- `cards list -s bogus` is a usage error (exit 2) instead of quietly listing nothing, as
+  `cards update --state` already was.
+- A card stored with a field this version doesn't know (a hand edit, or a newer cards) is read
+  without it, instead of every command failing.
+- A `CARDS_TEAM` with `/` in it is quoted whole, so it can't change the request's path.
+- `cards agent-guide` quotes names with `shlex.quote`, so a name with `'`, `$` or `;` stays one
+  word in the commands the agent copies. Names with spaces are quoted with `'` now, not `"`.
+- The MCP server marks `update` (it can replace the details) and `handoff` (it gives the card
+  away) as destructive, so clients may ask before running them.
 
 ## [3.5.0] - 27-Dec-2026
 

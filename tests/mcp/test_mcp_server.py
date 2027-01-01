@@ -81,7 +81,7 @@ def test_tools_list(server):
     assert annotations["list"]["readOnlyHint"] is True
     assert annotations["add"]["readOnlyHint"] is False
     assert annotations["start"]["idempotentHint"] is True
-    assert not any(a["destructiveHint"] for a in annotations.values())
+    assert {name for name, a in annotations.items() if a["destructiveHint"]} == {"update", "handoff"}
 
 
 def test_notifications_get_no_response(server):
