@@ -6,10 +6,10 @@ import re
 import shlex
 
 import pytest
-import typer
+from cards_cli_helper import CliRunner
+
 from cards.agent_guide import END, START
 from cards.cli import app
-from typer.testing import CliRunner
 
 runner = CliRunner()
 
@@ -61,8 +61,7 @@ def test_json_prints_the_guide():
 
 def test_every_command_in_the_guide_exists():
     """Catch a guide that teaches a command the CLI doesn't have."""
-    group = typer.main.get_command(app)
-    known = set(group.commands)
+    known = set(app.commands)
     taught = set(re.findall(r"`cards ([a-z][a-z-]*)", guide())) | set(re.findall(r"^ +cards ([a-z-]+)", guide(), re.M))
     assert taught - known == set()
     assert taught >= {"add", "start", "park", "finish", "details", "list"}
@@ -70,13 +69,12 @@ def test_every_command_in_the_guide_exists():
 
 def test_every_option_in_the_guide_exists():
     """Each `cards CMD ... --option` in the guide is an option of CMD (for the commands that exist)."""
-    group = typer.main.get_command(app)
     examples = re.findall(r"cards ([a-z-]+)([^`\n]*)", guide())
     checked = 0
     for name, rest in examples:
-        if name not in group.commands:
+        if name not in app.commands:
             continue
-        options = {opt for param in group.commands[name].params for opt in getattr(param, "opts", [])}
+        options = app.option_names(name)
         for flag in re.findall(r"(?<![\w-])(--?[a-zA-Z][\w-]*)", rest):
             assert flag in options, f"cards {name} has no {flag}"
             checked += 1

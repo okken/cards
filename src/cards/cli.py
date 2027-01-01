@@ -9,15 +9,13 @@ from enum import Enum
 from typing import List, Optional
 
 import cards
-from cards import agent_guide
+from cards import agent_guide, terminal
+from cards.cliparser import App, Context, Option
 from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
 from cards.table import Table
 
-import click
-import typer
-
-app = typer.Typer(add_completion=False)
+app = App()
 
 
 class Priority(str, Enum):
@@ -30,7 +28,7 @@ PRIORITY_HELP = "high, normal or later. High cards are listed first; later cards
 LATER_HELP = "Same as -P later: put the card on the Later list."
 DEPENDS_ON_HELP = "Cards that must be done first, like 3,4."
 UPDATE_DEPENDS_ON_HELP = "Replace the cards that must be done first, like 3,4. none clears them."
-JSON_OPTION = typer.Option(
+JSON_OPTION = Option(
     False, "--json", envvar="CARDS_JSON", help="Print JSON, for scripts and agents. CARDS_JSON=1 turns it on."
 )
 
@@ -101,20 +99,20 @@ def version(json_out: bool = JSON_OPTION):
 @app.command()
 def add(
     summary: List[str],
-    owner: str = typer.Option(None, "-o", "--owner"),
-    project: Optional[str] = typer.Option(
+    owner: str = Option(None, "-o", "--owner"),
+    project: Optional[str] = Option(
         None, "-p", "--project", help="A project's name (web app only). Defaults to CARDS_PROJECT."
     ),
-    later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
-    priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
-    with_details: bool = typer.Option(
+    later: bool = Option(False, "-l", "--later", help=LATER_HELP),
+    priority: Optional[Priority] = Option(None, "-P", "--priority", help=PRIORITY_HELP),
+    with_details: bool = Option(
         False, "-d", "--details", help="Write the card's details in your $EDITOR."
     ),
-    details_text: Optional[str] = typer.Option(None, "--details-text", help="The card's details."),
-    details_file: Optional[str] = typer.Option(
+    details_text: Optional[str] = Option(None, "--details-text", help="The card's details."),
+    details_file: Optional[str] = Option(
         None, "--details-file", help="Read the card's details from a file, or from stdin with -."
     ),
-    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=DEPENDS_ON_HELP),
+    depends_on: Optional[List[str]] = Option(None, "--depends-on", help=DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Add a card to db."""
@@ -129,7 +127,7 @@ def add(
     if with_details:
         no_editor("-d", "--details-text or --details-file")
         # None if the editor is closed without saving; editors usually add a trailing newline
-        details = (typer.edit("") or "").rstrip("\n") or None
+        details = (terminal.edit("") or "").rstrip("\n") or None
     with cards_db(project) as db:
         card_id = with_owner_check(
             owner,
@@ -153,7 +151,7 @@ def add(
 @app.command()
 def delete(
     card_id: int,
-    yes: bool = typer.Option(False, "-y", "--yes", help="Delete without asking first."),
+    yes: bool = Option(False, "-y", "--yes", help="Delete without asking first."),
     json_out: bool = JSON_OPTION,
 ):
     """Remove card in db with given id (asks first)."""
@@ -163,7 +161,7 @@ def delete(
         if not yes:
             if not interactive():
                 fail("error", f"Add -y to delete card {card_id} without being asked.")
-            if not typer.confirm(f"Delete card {card_id}: {card.summary}?"):
+            if not terminal.confirm(f"Delete card {card_id}: {card.summary}?"):
                 print("Not deleted.")
                 return
         db.delete_card(card_id)
@@ -172,22 +170,22 @@ def delete(
 
 
 # `cards list` options, shared with plain `cards` (which lists too).
-OWNER_OPTION = typer.Option(None, "-o", "--owner")
-STATE_OPTION = typer.Option(
+OWNER_OPTION = Option(None, "-o", "--owner")
+STATE_OPTION = Option(
     "open",
     "-s",
     "--state",
     help="open (everything but done), all, todo, in prog, parked or done.",
 )
-LATER_OPTION = typer.Option(False, "-l", "--later", help="Show the Later list (same as -P later).")
-LIST_PRIORITY_OPTION = typer.Option(
+LATER_OPTION = Option(False, "-l", "--later", help="Show the Later list (same as -P later).")
+LIST_PRIORITY_OPTION = Option(
     None, "-P", "--priority", help="Only cards with this priority: high, normal or later (the Later list)."
 )
-ALL_LISTS_OPTION = typer.Option(False, "-a", "--all", help="Show both the Sooner and Later lists.")
-WAITING_OPTION = typer.Option(
+ALL_LISTS_OPTION = Option(False, "-a", "--all", help="Show both the Sooner and Later lists.")
+WAITING_OPTION = Option(
     False, "-w", "--waiting", help="Only cards handed to their owner and waiting on them (see cards handoff)."
 )
-LIST_PROJECT_OPTION = typer.Option(
+LIST_PROJECT_OPTION = Option(
     None,
     "-p",
     "--project",
@@ -256,10 +254,10 @@ def search(
 
 @app.command()
 def waiting(
-    owner: Optional[str] = typer.Option(
+    owner: Optional[str] = Option(
         None, "-o", "--owner", help="Whose cards. Defaults to me with the web app, and to everyone locally."
     ),
-    project: Optional[str] = typer.Option(
+    project: Optional[str] = Option(
         None, "-p", "--project", help="A project's name (web app only). Defaults to all projects."
     ),
     json_out: bool = JSON_OPTION,
@@ -346,17 +344,17 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
 
 @app.command("next")
 def next_cmd(
-    claim: bool = typer.Option(
+    claim: bool = Option(
         False, "--claim", help="Start the card and make it yours, in one step. Safe for several agents at once."
     ),
-    owner: Optional[str] = typer.Option(
+    owner: Optional[str] = Option(
         None,
         "-o",
         "--owner",
         help="Local database only: who is picking up. Their cards count too, and --claim makes them the owner.",
     ),
-    later: bool = typer.Option(False, "-l", "--later", help="Pick from the Later list."),
-    all_lists: bool = typer.Option(False, "-a", "--all", help="Pick from both the Sooner and Later lists."),
+    later: bool = Option(False, "-l", "--later", help="Pick from the Later list."),
+    all_lists: bool = Option(False, "-a", "--all", help="Pick from both the Sooner and Later lists."),
     project: Optional[str] = LIST_PROJECT_OPTION,
     json_out: bool = JSON_OPTION,
 ):
@@ -404,15 +402,15 @@ def short_note(handoff, width=40) -> str:
 @app.command()
 def update(
     card_id: int,
-    owner: str = typer.Option(None, "-o", "--owner"),
-    summary: List[str] = typer.Option(None, "-s", "--summary"),
-    project: Optional[str] = typer.Option(
+    owner: str = Option(None, "-o", "--owner"),
+    summary: List[str] = Option(None, "-s", "--summary"),
+    project: Optional[str] = Option(
         None, "-p", "--project", help="Move the card to this project (web app only)."
     ),
-    priority: Optional[Priority] = typer.Option(None, "-P", "--priority", help=PRIORITY_HELP),
-    later: bool = typer.Option(False, "-l", "--later", help=LATER_HELP),
-    state: Optional[str] = typer.Option(None, "--state", help="todo, in prog, parked or done."),
-    depends_on: Optional[List[str]] = typer.Option(None, "--depends-on", help=UPDATE_DEPENDS_ON_HELP),
+    priority: Optional[Priority] = Option(None, "-P", "--priority", help=PRIORITY_HELP),
+    later: bool = Option(False, "-l", "--later", help=LATER_HELP),
+    state: Optional[str] = Option(None, "--state", help="todo, in prog, parked or done."),
+    depends_on: Optional[List[str]] = Option(None, "--depends-on", help=UPDATE_DEPENDS_ON_HELP),
     json_out: bool = JSON_OPTION,
 ):
     """Modify a card in db with given id with new info."""
@@ -472,14 +470,14 @@ app.command("pause", hidden=True)(park)
 @app.command()
 def handoff(
     card_id: int,
-    to: Optional[str] = typer.Option(None, "--to", help="Who to hand the card to: a team member, or me. Required."),
-    message: Optional[str] = typer.Option(
+    to: Optional[str] = Option(None, "--to", help="Who to hand the card to: a team member, or me. Required."),
+    message: Optional[str] = Option(
         None, "-m", "--message", help="What they're asked to do: a question, a decision, a review."
     ),
-    message_file: Optional[str] = typer.Option(
+    message_file: Optional[str] = Option(
         None, "--message-file", help="Read the message from a file, or from stdin with -."
     ),
-    todo: bool = typer.Option(False, "--todo", help="Hand it over as todo instead of parked."),
+    todo: bool = Option(False, "--todo", help="Hand it over as todo instead of parked."),
     json_out: bool = JSON_OPTION,
 ):
     """Hand a card to someone with a note: they own it, it's parked, and it shows under cards waiting for them.
@@ -507,12 +505,12 @@ def handoff(
 @app.command()
 def details(
     card_id: int,
-    edit: bool = typer.Option(False, "-e", "--edit", help="Edit the details in your $EDITOR."),
-    set_text: Optional[str] = typer.Option(None, "--set", help="Replace the details with this text."),
-    set_file: Optional[str] = typer.Option(
+    edit: bool = Option(False, "-e", "--edit", help="Edit the details in your $EDITOR."),
+    set_text: Optional[str] = Option(None, "--set", help="Replace the details with this text."),
+    set_file: Optional[str] = Option(
         None, "--set-file", help="Replace the details with a file's text, or stdin's with -."
     ),
-    append: Optional[str] = typer.Option(
+    append: Optional[str] = Option(
         None, "--append", help="Add this text to the end of the details, after a blank line."
     ),
     json_out: bool = JSON_OPTION,
@@ -530,7 +528,7 @@ def details(
         if append is not None:
             new_details = f"{card.details}\n\n{append}" if card.details else append
         if edit:
-            edited = typer.edit(card.details or "")
+            edited = terminal.edit(card.details or "")
             if edited is None:
                 print("No changes.")
                 return
@@ -611,7 +609,7 @@ def comment(card_id: int, text: List[str], json_out: bool = JSON_OPTION):
 @app.command()
 def finish(
     card_id: int,
-    remove_links: bool = typer.Option(
+    remove_links: bool = Option(
         False, "--remove-links", help="If it's still waiting on cards that aren't done, stop depending on them."
     ),
     json_out: bool = JSON_OPTION,
@@ -632,12 +630,12 @@ def sooner(card_id: int, json_out: bool = JSON_OPTION):
     change_card(card_id, json_out, lambda db, i: db.sooner(i))
 
 
-projects_app = typer.Typer(help="List the team's projects, or add one (web app only).")
-app.add_typer(projects_app, name="projects")
+projects_app = App(help="List the team's projects, or add one (web app only).")
+app.add_app(projects_app, name="projects")
 
 
-@projects_app.callback(invoke_without_command=True)
-def projects(ctx: typer.Context, json_out: bool = JSON_OPTION):
+@projects_app.callback()
+def projects(ctx: Context, json_out: bool = JSON_OPTION):
     """List the team's projects (web app only)."""
     use_json(json_out)
     if ctx.invoked_subcommand is not None:
@@ -675,17 +673,17 @@ def projects_add(name: List[str], json_out: bool = JSON_OPTION):
 
 @app.command("agent-guide")
 def agent_guide_cmd(
-    write: Optional[pathlib.Path] = typer.Option(
+    write: Optional[pathlib.Path] = Option(
         None,
         "-w",
         "--write",
         help="Put the guide in this file, such as AGENTS.md or CLAUDE.md, instead of printing it. "
         "An earlier guide in the file is replaced; otherwise it's added at the end.",
     ),
-    agent: Optional[str] = typer.Option(
+    agent: Optional[str] = Option(
         None, "--agent", help="The owner name cards are handed back to the agent as, if it has one."
     ),
-    developer: str = typer.Option(
+    developer: str = Option(
         "me", "--developer", help="Who the agent hands cards to. Defaults to me, the API key's owner."
     ),
     json_out: bool = JSON_OPTION,
@@ -744,9 +742,9 @@ def mcp():
     MCPServer().serve()
 
 
-@app.callback(invoke_without_command=True)
+@app.callback()
 def main(
-    ctx: typer.Context,
+    ctx: Context,
     owner: Optional[str] = OWNER_OPTION,
     state: str = STATE_OPTION,
     later: bool = LATER_OPTION,
@@ -769,11 +767,7 @@ def main(
             waiting=waiting, json_out=json_out,
         )
         return
-    given = [
-        name
-        for name, value in ctx.params.items()
-        if name != "json_out" and ctx.get_parameter_source(name) != click.core.ParameterSource.DEFAULT
-    ]
+    given = sorted(ctx.given - {"json_out"})
     if given:
         fail("usage", f"put options after the command: cards {ctx.invoked_subcommand} [OPTIONS]")
 
@@ -864,7 +858,7 @@ def owner_not_found(exc):
         print("Did you mean:")
         for s in suggestions:
             print(f"  {s['name']} ({s['email']})")
-        raise typer.Exit(6)
+        raise SystemExit(6)
     fail("owner_not_found", exc.message, owner=exc.owner, suggestions=suggestions)
 
 
@@ -884,16 +878,16 @@ def pick_owner(exc):
     """Ask which suggested team member was meant; return their email."""
     if len(exc.suggestions) == 1:
         email, name = exc.suggestions[0]
-        if typer.confirm(f"'{exc.owner}' isn't a team member. Did you mean {name} ({email})?"):
+        if terminal.confirm(f"'{exc.owner}' isn't a team member. Did you mean {name} ({email})?"):
             return email
-        raise typer.Exit(1)
+        raise SystemExit(1)
     print(exc.message)
     for number, (email, name) in enumerate(exc.suggestions, start=1):
         print(f"  {number}: {name} ({email})")
-    choice = typer.prompt("Which one? (0 to cancel)", type=int, default=0)
+    choice = terminal.prompt_int("Which one? (0 to cancel)", default=0)
     if 1 <= choice <= len(exc.suggestions):
         return exc.suggestions[choice - 1][0]
-    raise typer.Exit(1)
+    raise SystemExit(1)
 
 
 if __name__ == "__main__":

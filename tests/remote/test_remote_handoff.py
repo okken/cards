@@ -5,7 +5,7 @@ import json
 import shlex
 
 from cards.cli import app
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 runner = CliRunner()
 

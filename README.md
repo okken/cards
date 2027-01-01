@@ -140,50 +140,62 @@ anyway, taking off the links to those cards:
 
     $ cards --help
 
-     Usage: cards [OPTIONS] [COMMAND] [ARGS]...
+    usage: cards [OPTIONS] COMMAND [ARGS]...
 
-     Cards is a small command line task tracking application.
+    Cards is a small command line task tracking application.
 
-     On its own, `cards` lists cards, and takes the same options as
-     `cards list`.
+    On its own, `cards` lists cards, and takes the same options as `cards list`.
+    With --json (or CARDS_JSON=1), every command prints JSON, and errors go to stderr as JSON.
 
-    ╭─ Options ────────────────────────────────────────────────────────╮
-    │ --owner    -o      TEXT                                          │
-    │ --state    -s      TEXT  open (everything but done), all, todo,  │
-    │                          in prog, parked or done.                │
-    │                          [default: open]                         │
-    │ --later    -l            Show the Later list (same as -P later). │
-    │ --all      -a            Show both the Sooner and Later lists.   │
-    │ --project  -p      TEXT  A project's name, or all (web app       │
-    │                          only). Defaults to CARDS_PROJECT.       │
-    │ --priority -P      TEXT  Only cards with this priority: high,    │
-    │                          normal or later (the Later list).       │
-    │ --help                   Show this message and exit.             │
-    ╰──────────────────────────────────────────────────────────────────╯
-    ╭─ Commands ───────────────────────────────────────────────────────╮
-    │ add       Add a card to db.                                      │
-    │ comment   Add a comment to a card (web app only).                │
-    │ config    List the path to the Cards db.                         │
-    │ count     Return number of cards in db.                          │
-    │ delete    Remove card in db with given id (asks first).          │
-    │ details   Show a card's details (or change them with --set,      │
-    │           --set-file, --append or --edit).                       │
-    │ finish    Set a card state to 'done'.                            │
-    │ later     Move a card to the Later list (-P later).              │
-    │ list      List open cards (use -s all to include done ones) on   │
-    │           the Sooner list (or --later, or --all).                │
-    │ next      Show the card to pick up next: the top to-do card      │
-    │           that's yours or no one's and isn't waiting on other    │
-    │           cards.                                                 │
-    │ park      Set a card state to 'parked'.                          │
-    │ projects  List the team's projects, or add one (web app only).   │
-    │ search    Find cards with every word of TEXT in their summary    │
-    │           or details, in any state, on either list.              │
-    │ sooner    Move a card back to the Sooner list (-P normal).       │
-    │ start     Set a card state to 'in prog'.                         │
-    │ update    Modify a card in db with given id with new info.       │
-    │ version   Return version of cards application                    │
-    ╰──────────────────────────────────────────────────────────────────╯
+    options:
+      -h, --help            show this help message and exit
+      -o, --owner TEXT
+      -s, --state TEXT      open (everything but done), all, todo, in prog,
+                            parked or done. [default: open]
+      -l, --later           Show the Later list (same as -P later).
+      -a, --all             Show both the Sooner and Later lists.
+      -p, --project TEXT    A project's name, or all (web app only).
+                            Defaults to CARDS_PROJECT.
+      -P, --priority [high|normal|later]
+                            Only cards with this priority: high, normal or
+                            later (the Later list).
+      -w, --waiting         Only cards handed to their owner and waiting on
+                            them (see cards handoff).
+      --json                Print JSON, for scripts and agents. CARDS_JSON=1
+                            turns it on. [env var: CARDS_JSON]
+
+    commands:
+      add          Add a card to db.
+      agent-guide  Print a section for AGENTS.md that teaches coding agents
+                   to use cards.
+      comment      Add a comment to a card (web app only).
+      config       List the path to the Cards db.
+      count        Return number of cards in db.
+      delete       Remove card in db with given id (asks first).
+      details      Show a card's details (or change them with --set,
+                   --set-file, --append or --edit).
+      finish       Set a card state to 'done'.
+      handoff      Hand a card to someone with a note: they own it, it's
+                   parked, and it shows under cards waiting for them.
+      later        Move a card to the Later list (same as: cards update ID
+                   -P later).
+      list         List open cards (use -s all to include done ones) on the
+                   Sooner list (or --later, or --all).
+      mcp          Run an MCP server on stdin and stdout, for agents that
+                   use tools instead of the CLI.
+      next         Show the card to pick up next: the top to-do card that's
+                   yours or no one's and isn't waiting on other cards.
+      park         Set a card state to 'parked'.
+      projects     List the team's projects, or add one (web app only).
+      search       Find cards with every word of TEXT in their summary or
+                   details, in any state, on either list.
+      sooner       Move a card back to the Sooner list (same as: cards
+                   update ID -P normal).
+      start        Set a card state to 'in prog'.
+      update       Modify a card in db with given id with new info.
+      version      Return version of cards application
+      waiting      Cards handed to you (or -o OWNER) that are waiting on
+                   you, in every project, on both lists.
 
 
 Using the Cards web app

@@ -7,7 +7,7 @@ import shlex
 import cards
 import pytest
 from cards.cli import app
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 runner = CliRunner()
 
@@ -311,7 +311,7 @@ def test_editor_flags_fail_without_a_terminal(cards_db, monkeypatch):
     def no_editor(text):
         raise AssertionError("opened the editor")
 
-    monkeypatch.setattr("typer.edit", no_editor)
+    monkeypatch.setattr("cards.terminal.edit", no_editor)
     i = cards_db.add_card(cards.Card("work"))
     code, out, _ = run("add noted -d")
     assert code == 1 and "--details-text" in out

@@ -8,7 +8,7 @@ import pytest
 
 from cards.cli import app
 from cards.remote import RemoteCardsDB, RemoteError
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 runner = CliRunner()
 

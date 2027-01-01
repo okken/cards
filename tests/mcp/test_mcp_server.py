@@ -8,7 +8,7 @@ import pytest
 from cards import Card
 from cards.cli import app
 from cards.mcp_server import PROTOCOL_VERSIONS, TOOLS, MCPServer
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 
 @pytest.fixture(autouse=True)

@@ -6,11 +6,9 @@ import os
 import sys
 from typing import NoReturn
 
-import typer
-
 from .api import Card
 
-# Error codes and their exit codes. Click already exits 2 on bad options, so "usage" matches it.
+# Error codes and their exit codes. Bad options already exit 2 (see cliparser), so "usage" matches it.
 EXIT_CODES = {
     "error": 1,
     "usage": 2,
@@ -82,4 +80,4 @@ def fail(code: str, message: str, **extra) -> NoReturn:
         print(json.dumps({"error": {"code": code, "message": message, **extra}}), file=sys.stderr)
     else:
         print(f"Error: {message}")
-    raise typer.Exit(EXIT_CODES[code])
+    raise SystemExit(EXIT_CODES[code])
