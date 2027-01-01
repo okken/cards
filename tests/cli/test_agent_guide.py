@@ -6,7 +6,7 @@ import re
 import shlex
 
 import pytest
-from cards_cli_helper import CliRunner
+from cards_cli_helper import CliRunner, arg
 
 from cards.agent_guide import END, START
 from cards.cli import app
@@ -86,7 +86,7 @@ def test_every_option_in_the_guide_exists():
 
 def test_write_creates_the_file(tmp_path):
     path = tmp_path / "AGENTS.md"
-    code, out, _ = run(f"agent-guide --write {path}")
+    code, out, _ = run(f"agent-guide --write {arg(path)}")
     assert code == 0
     assert out == f"Created {path}.\n"
     assert path.read_text() == guide()
@@ -95,7 +95,7 @@ def test_write_creates_the_file(tmp_path):
 def test_write_appends_after_a_blank_line(tmp_path):
     path = tmp_path / "AGENTS.md"
     path.write_text("# My project\n\nRun the tests with tox.\n")
-    code, out, _ = run(f"agent-guide -w {path}")
+    code, out, _ = run(f"agent-guide -w {arg(path)}")
     assert code == 0
     assert out == f"Added the cards section to {path}.\n"
     assert path.read_text() == "# My project\n\nRun the tests with tox.\n\n" + guide()
@@ -104,14 +104,14 @@ def test_write_appends_after_a_blank_line(tmp_path):
 def test_write_to_an_empty_file(tmp_path):
     path = tmp_path / "AGENTS.md"
     path.write_text("\n")
-    run(f"agent-guide -w {path}")
+    run(f"agent-guide -w {arg(path)}")
     assert path.read_text() == guide()
 
 
 def test_write_again_replaces_the_section_and_keeps_the_rest(tmp_path):
     path = tmp_path / "AGENTS.md"
     path.write_text(f"# My project\n\n{START}\nold guide\n{END}\n\n## Style\n\nUse black.\n")
-    code, out, _ = run(f"agent-guide -w {path} --agent Claude")
+    code, out, _ = run(f"agent-guide -w {arg(path)} --agent Claude")
     assert code == 0
     assert out == f"Updated the cards section in {path}.\n"
     expected = "# My project\n\n" + guide("agent-guide --agent Claude") + "\n## Style\n\nUse black.\n"
@@ -121,9 +121,9 @@ def test_write_again_replaces_the_section_and_keeps_the_rest(tmp_path):
 def test_write_twice_changes_nothing(tmp_path):
     path = tmp_path / "AGENTS.md"
     path.write_text("# My project\n")
-    run(f"agent-guide -w {path}")
+    run(f"agent-guide -w {arg(path)}")
     once = path.read_text()
-    run(f"agent-guide -w {path}")
+    run(f"agent-guide -w {arg(path)}")
     assert path.read_text() == once
 
 
@@ -131,7 +131,7 @@ def test_write_twice_changes_nothing(tmp_path):
 def test_write_refuses_a_broken_section(tmp_path, broken):
     path = tmp_path / "AGENTS.md"
     path.write_text(broken)
-    code, out, _ = run(f"agent-guide -w {path}")
+    code, out, _ = run(f"agent-guide -w {arg(path)}")
     assert code == 1
     assert "broken cards section" in out
     assert path.read_text() == broken
@@ -139,16 +139,16 @@ def test_write_refuses_a_broken_section(tmp_path, broken):
 
 def test_write_json(tmp_path):
     path = tmp_path / "AGENTS.md"
-    code, out, _ = run(f"agent-guide -w {path} --json")
+    code, out, _ = run(f"agent-guide -w {arg(path)} --json")
     assert code == 0
     assert json.loads(out) == {"path": str(path), "action": "created"}
-    code, out, _ = run(f"agent-guide -w {path} --json")
+    code, out, _ = run(f"agent-guide -w {arg(path)} --json")
     assert json.loads(out) == {"path": str(path), "action": "replaced"}
 
 
 def test_write_to_a_missing_folder_fails(tmp_path):
     path = tmp_path / "nope" / "AGENTS.md"
-    code, out, err = run(f"agent-guide -w {path} --json")
+    code, out, err = run(f"agent-guide -w {arg(path)} --json")
     assert code == 1
     assert out == ""
     assert json.loads(err)["error"]["code"] == "error"

@@ -42,6 +42,11 @@ class CliRunner:
 runner = CliRunner()
 
 
+def arg(path) -> str:
+    """A path quoted for a command string, so shlex.split keeps a Windows path's backslashes."""
+    return shlex.quote(str(path))
+
+
 def cards_cli_out_err(command_string):
     command_list = shlex.split(command_string)
     result = runner.invoke(app, command_list)

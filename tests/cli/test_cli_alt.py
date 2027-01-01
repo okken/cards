@@ -5,7 +5,7 @@ import pytest
 
 from cards.cli import app, local_time
 
-from .cards_cli_helper import cards_cli, cards_cli_out_err, runner
+from .cards_cli_helper import arg, cards_cli, cards_cli_out_err, runner
 
 
 def test_version():
@@ -457,12 +457,12 @@ def test_set_file_must_be_utf8(cards_db, tmp_path):
     i = cards_db.add_card(cards.Card("noted"))
     path = tmp_path / "notes.txt"
     path.write_bytes("caf\xe9".encode("latin-1"))
-    assert cards_cli(f"details {i} --set-file {path}") == f"Error: Can't read {path}: it isn't UTF-8 text."
+    assert cards_cli(f"details {i} --set-file {arg(path)}") == f"Error: Can't read {path}: it isn't UTF-8 text."
 
 
 def test_set_file_reads_utf8(cards_db, tmp_path):
     i = cards_db.add_card(cards.Card("noted"))
     path = tmp_path / "notes.txt"
     path.write_text("caf\xe9 \u2713\n", encoding="utf-8")
-    cards_cli(f"details {i} --set-file {path}")
+    cards_cli(f"details {i} --set-file {arg(path)}")
     assert cards_db.get_card(i).details == "caf\xe9 \u2713"
