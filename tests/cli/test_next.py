@@ -4,17 +4,11 @@ cards next [--claim], on the local database.
 import json
 import shlex
 
-import pytest
 from cards import Card
 from cards.cli import app
 from cards_cli_helper import CliRunner
 
 runner = CliRunner()
-
-
-@pytest.fixture(autouse=True)
-def patch_db_for_cards_cli(tmp_db_path, monkeypatch):
-    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
 
 
 def run(command_string):

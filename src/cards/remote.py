@@ -19,6 +19,7 @@ from .api import (
     MissingNote,
     MissingSummary,
     StillWaiting,
+    append_note,
 )
 
 __all__ = [
@@ -360,6 +361,14 @@ class RemoteCardsDB:
         status, payload = self._request("PATCH", f"{card_id}/", body=body)
         self._check(status, payload, card_id, owner=body.get("owner", ""))
         _check_has_dependencies(body, payload, card_id)
+
+    def append_details(self, card_id: int, text: str) -> None:
+        """Add text to the end of a card's details, after a blank line.
+
+        The web app has no way to append yet, so this reads the details and writes them all back: a change someone
+        else makes in between is lost. Comments (add_comment) don't have that problem, so they're better for notes."""
+        card = self.get_card(card_id)
+        self.update_card(card_id, Card(details=append_note(card.details, text), state=None))
 
     def start(self, card_id: int):
         """Set a card state to 'in prog'."""

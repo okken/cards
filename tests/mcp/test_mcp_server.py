@@ -11,12 +11,6 @@ from cards.mcp_server import PROTOCOL_VERSIONS, TOOLS, MCPServer
 from cards_cli_helper import CliRunner
 
 
-@pytest.fixture(autouse=True)
-def local_db_dir(tmp_db_path, monkeypatch):
-    """Make the server use the temporary database."""
-    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
-
-
 @pytest.fixture
 def server():
     return MCPServer()
@@ -418,6 +412,7 @@ def test_waiting_project_needs_the_web_app(server, cards_db):
         ("projects", {"x": 1}, "projects has no argument 'x'. Its arguments: none."),
         ("start", {"card_id": "one"}, "card_id must be a whole number, not 'one'."),
         ("start", {"card_id": True}, "card_id must be a whole number, not True."),
+        ("start", {"card_id": "\u00b2"}, "card_id must be a whole number, not '\u00b2'."),
         ("add", {"summary": 5}, "summary must be a string, not 5."),
         ("add", {"summary": "x", "depends_on": 1}, "depends_on must be a list of card numbers, not 1."),
         ("add", {"summary": "x", "depends_on": ["a"]}, "depends_on must be a whole number, not 'a'."),
@@ -472,3 +467,25 @@ def test_every_tool_is_tested():
         "list", "search", "details", "add", "update", "start", "park", "finish", "next", "waiting", "handoff",
         "comment", "projects",
     }
+
+
+def test_an_unexpected_error_is_an_internal_error(server, monkeypatch):
+    """No one message may stop the server, and the agent's tools with it."""
+
+    def broken(params):
+        raise KeyError("oops")
+
+    monkeypatch.setitem(server._methods, "ping", broken)
+    response = request(server, "ping")
+    assert response["error"]["code"] == -32603
+    assert response["error"]["message"] == "Internal error: KeyError: 'oops'"
+    assert request(server, "tools/list")["result"]["tools"]  # still serving
+
+
+def test_a_database_that_cant_be_opened_is_a_tool_error(cards_db):
+    def cant_open(project):
+        raise PermissionError(13, "Permission denied", "/home/someone/cards_db")
+
+    server = MCPServer(open_db=cant_open)
+    message = error_of(server, "list")["message"]
+    assert message.startswith("Can't open the cards database: PermissionError:")

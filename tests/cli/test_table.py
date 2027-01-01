@@ -1,4 +1,5 @@
 """The CLI's plain text tables, laid out like rich's SIMPLE box."""
+from cards.output import printable
 from cards.table import Table, cell_width, truncate, wrap
 
 
@@ -98,3 +99,20 @@ def test_wrap():
 def test_truncate():
     assert truncate("abcdef", 6) == "abcdef"
     assert truncate("abcdefg", 6) == "abcde…"
+
+
+def test_control_characters_are_replaced():
+    """Card text can come from teammates and their agents; an escape sequence mustn't reach the terminal."""
+    table = Table()
+    table.add_column("summary")
+    table.add_row("\x1b[31mred\x1b]0;title\x07 and\ttab")
+    assert "\x1b" not in table.render(width=80)
+    assert "\ufffd[31mred\ufffd]0;title\ufffd and tab" in table.render(width=80)
+
+
+def test_printable():
+    assert printable("a\x1b[2Jb\x9bc") == "a\ufffd[2Jb\ufffdc"  # C0 and C1 control characters
+    assert printable("line 1\n\tline 2") == "line 1\n\tline 2"
+    assert printable("\t", keep="\n") == "\ufffd"
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"  # zero-width joiners stay
+    assert printable(family) == family

@@ -1,15 +1,11 @@
+import time
+
 import cards
 import pytest
 
 from cards.cli import app, local_time
 
 from .cards_cli_helper import cards_cli, cards_cli_out_err, runner
-
-
-@pytest.fixture(autouse=True)
-def patch_db_for_cards_cli(tmp_db_path, monkeypatch):
-    """Make the CLI use the temporary directory"""
-    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
 
 
 def test_version():
@@ -20,10 +16,13 @@ def test_config(tmp_db_path, cards_db):
     assert cards_cli("config") == str(tmp_db_path)
 
 
-def test_config_normal_path(tmp_db_path, monkeypatch):
-    """Undo the autouse fixture, for just this test."""
+def test_config_normal_path(tmp_path, monkeypatch):
+    """Without CARDS_DB_DIR, cards uses ~/cards_db: here, in a temporary home folder, so the test never touches
+    the real one."""
     monkeypatch.delenv("CARDS_DB_DIR")
-    assert cards_cli("config") != str(tmp_db_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
+    assert cards_cli("config") == str(tmp_path / "cards_db")
 
 
 def test_count(cards_db_three_cards):
@@ -438,9 +437,8 @@ def test_comment_needs_web_app(cards_db):
     assert cards_cli(f"comment {i} hi") == "Error: comments need the web app (set CARDS_URL)."
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset is Unix only")
 def test_local_time(monkeypatch):
-    import time
-
     monkeypatch.setenv("TZ", "America/Los_Angeles")
     time.tzset()
     try:
@@ -448,3 +446,23 @@ def test_local_time(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_details_show_no_escape_sequences(cards_db):
+    i = cards_db.add_card(cards.Card("\x1b[2Jcleared", details="\x1b]0;new title\x07text"))
+    assert cards_cli(f"details {i}") == f"{i}: \ufffd[2Jcleared\n\n\ufffd]0;new title\ufffdtext"
+
+
+def test_set_file_must_be_utf8(cards_db, tmp_path):
+    i = cards_db.add_card(cards.Card("noted"))
+    path = tmp_path / "notes.txt"
+    path.write_bytes("caf\xe9".encode("latin-1"))
+    assert cards_cli(f"details {i} --set-file {path}") == f"Error: Can't read {path}: it isn't UTF-8 text."
+
+
+def test_set_file_reads_utf8(cards_db, tmp_path):
+    i = cards_db.add_card(cards.Card("noted"))
+    path = tmp_path / "notes.txt"
+    path.write_text("caf\xe9 \u2713\n", encoding="utf-8")
+    cards_cli(f"details {i} --set-file {path}")
+    assert cards_db.get_card(i).details == "caf\xe9 \u2713"

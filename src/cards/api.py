@@ -130,6 +130,11 @@ class MissingNote(CardsException):
     """A handoff needs a note saying what the new owner is asked to do."""
 
 
+def append_note(details: str | None, text: str) -> str:
+    """details with text added at the end, after a blank line."""
+    return f"{details}\n\n{text}" if details else text
+
+
 def _atomic(method):
     """Run a CardsDB method as one transaction, so other processes using the same file can't change the cards
     between its steps (like picking the next card and claiming it)."""
@@ -260,10 +265,19 @@ class CardsDB:
                     "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "note": note,
                 },
-                "details": f"{card.details}\n\n{line}" if card.details else line,
+                "details": append_note(card.details, line),
             },
         )
         return self.get_card(card_id)
+
+    @_atomic
+    def append_details(self, card_id: int, text: str) -> None:
+        """Add text to the end of a card's details, after a blank line.
+
+        Reading the details and writing them back is one transaction, so when two processes append at once, both
+        notes are kept."""
+        card = self.get_card(card_id)
+        self._db.update(card_id, {"details": append_note(card.details, text)})
 
     def start(self, card_id: int):
         """Set a card state to 'in prog'."""

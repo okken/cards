@@ -103,21 +103,21 @@ def write_guide(path: pathlib.Path, text: str) -> str:
     goes at the end, after a blank line.
     """
     if not path.exists():
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return "created"
-    old = path.read_text()
+    old = path.read_text(encoding="utf-8")
     start, end = old.find(START), old.find(END)
     if start == -1 and end == -1:
         if not old.strip():
             new = text
         else:
             new = old.rstrip("\n") + "\n\n" + text
-        path.write_text(new)
+        path.write_text(new, encoding="utf-8")
         return "appended"
     if start == -1 or end == -1 or end < start:
         raise BrokenSection(f"{path} has a broken cards section: it needs both {START} and {END}, in that order.")
     after = old[end + len(END):]
     if after.startswith("\n"):
         after = after[1:]
-    path.write_text(old[:start] + text + after)
+    path.write_text(old[:start] + text + after, encoding="utf-8")
     return "replaced"

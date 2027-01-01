@@ -4,10 +4,12 @@ from cards import Card
 
 
 @pytest.fixture(autouse=True)
-def no_web_app(monkeypatch):
-    """Keep tests local, even if the shell running them has CARDS_URL set."""
+def no_web_app(tmp_db_path, monkeypatch):
+    """Keep tests local, even if the shell running them has CARDS_URL set, and keep the CLI and MCP server on the
+    temporary database (the one the cards_db fixture uses), never ~/cards_db."""
     for name in ["CARDS_URL", "CARDS_TEAM", "CARDS_API_KEY", "CARDS_PROJECT", "CARDS_JSON", "CARDS_INTERACTIVE"]:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CARDS_DB_DIR", str(tmp_db_path))
 
 
 @pytest.fixture
