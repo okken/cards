@@ -803,7 +803,10 @@ def db_from_env(project=None):
     api_key = os.getenv("CARDS_API_KEY", "")
     if not (team and api_key):
         raise ConfigError("CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too.")
-    return RemoteCardsDB(url, team, api_key, project=project or os.getenv("CARDS_PROJECT") or None)
+    try:
+        return RemoteCardsDB(url, team, api_key, project=project or os.getenv("CARDS_PROJECT") or None)
+    except ValueError as exc:  # a CARDS_URL that isn't https://
+        raise ConfigError(str(exc)) from exc
 
 
 def open_db(project=None):

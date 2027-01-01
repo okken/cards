@@ -110,7 +110,7 @@ def test_delete_all_not_supported(remote_db):
 
 
 def test_path(remote_db):
-    assert remote_db.path() == "http://cards.test (team: sox)"
+    assert remote_db.path() == "https://cards.test (team: sox)"
 
 
 def test_later_round_trip(remote_db):

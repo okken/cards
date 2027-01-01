@@ -334,18 +334,20 @@ def fake_api(monkeypatch):
         return api.request(method, path, params, body, resource)
 
     monkeypatch.setattr(RemoteCardsDB, "_request", fake_request)
+    # Asked when a card isn't found, to tell a wrong CARDS_TEAM from a wrong card number.
+    monkeypatch.setattr(RemoteCardsDB, "_teams", lambda self: [{"slug": "sox", "name": "Red Sox"}])
     return api
 
 
 @pytest.fixture
 def remote_db(fake_api):
-    return RemoteCardsDB("http://cards.test", "sox", "secret-key")
+    return RemoteCardsDB("https://cards.test", "sox", "secret-key")
 
 
 @pytest.fixture
 def remote_env(fake_api, monkeypatch):
     """Point the CLI at the (fake) web app."""
-    monkeypatch.setenv("CARDS_URL", "http://cards.test")
+    monkeypatch.setenv("CARDS_URL", "https://cards.test")
     monkeypatch.setenv("CARDS_TEAM", "sox")
     monkeypatch.setenv("CARDS_API_KEY", "secret-key")
     return fake_api

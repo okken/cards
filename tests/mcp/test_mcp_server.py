@@ -455,9 +455,16 @@ def test_unexpected_errors_dont_stop_the_server(server, cards_db, monkeypatch):
 
 
 def test_incomplete_web_app_setup(server, monkeypatch):
-    monkeypatch.setenv("CARDS_URL", "http://cards.test")
+    monkeypatch.setenv("CARDS_URL", "https://cards.test")
     error = error_of(server, "list")
     assert error == {"code": "error", "message": "CARDS_URL is set, so CARDS_TEAM and CARDS_API_KEY are needed too."}
+
+
+def test_refuses_plain_http(server, monkeypatch):
+    monkeypatch.setenv("CARDS_URL", "http://cards.test")
+    monkeypatch.setenv("CARDS_TEAM", "sox")
+    monkeypatch.setenv("CARDS_API_KEY", "secret-key")
+    assert error_of(server, "list")["message"].startswith("CARDS_URL must start with https://")
 
 
 def test_every_tool_is_tested():
