@@ -808,7 +808,10 @@ def db_from_env(project=None):
     if not url:
         if project:
             raise ConfigError("projects need the web app (set CARDS_URL).")
-        return cards.CardsDB(get_path())
+        try:
+            return cards.CardsDB(get_path())
+        except ValueError as exc:  # an old TinyDB file that can't be imported
+            raise ConfigError(str(exc)) from exc
     team = os.getenv("CARDS_TEAM", "")
     api_key = os.getenv("CARDS_API_KEY", "")
     if not (team and api_key):
