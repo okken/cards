@@ -6,7 +6,7 @@ import shlex
 
 import pytest
 from cards.cli import app
-from cards_cli_helper import CliRunner
+from cards_cli_helper import CliRunner, arg
 
 runner = CliRunner()
 
@@ -53,7 +53,7 @@ def test_handoff_message_file(cards_db, tmp_path):
     run("add x")
     note = tmp_path / "note.md"
     note.write_text("Line one.\nLine two.\n")
-    run(f"handoff 1 --to brian --message-file {note}")
+    run(f"handoff 1 --to brian --message-file {arg(note)}")
     assert cards_db.get_card(1).handoff["note"] == "Line one.\nLine two."
 
 

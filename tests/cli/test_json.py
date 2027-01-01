@@ -7,7 +7,7 @@ import shlex
 import cards
 import pytest
 from cards.cli import app
-from cards_cli_helper import CliRunner
+from cards_cli_helper import CliRunner, arg
 
 runner = CliRunner()
 
@@ -178,7 +178,7 @@ def test_add_details_text(cards_db):
 def test_add_details_file(cards_db, tmp_path):
     notes = tmp_path / "notes.md"
     notes.write_text("line one\nline two\n")
-    run(f"add noted --details-file {notes}")
+    run(f"add noted --details-file {arg(notes)}")
     assert cards_db.get_card(1).details == "line one\nline two"
 
 
@@ -188,7 +188,7 @@ def test_add_details_stdin(cards_db):
 
 
 def test_add_details_missing_file(cards_db, tmp_path):
-    code, error = error_of(f"add noted --details-file {tmp_path / 'nope'} --json")
+    code, error = error_of(f"add noted --details-file {arg(tmp_path / 'nope')} --json")
     assert code == 1
     assert error["code"] == "error"
     assert "Can't read" in error["message"]
