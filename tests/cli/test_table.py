@@ -28,6 +28,13 @@ def test_no_rows():
     assert t.render(width=80).splitlines()[1] == "  ID   summary  "
 
 
+def test_none_is_an_empty_cell():
+    t = table("ID", "priority")
+    t.add_row("1", None)
+    t.add_row("2", "high")
+    assert t.render(width=80).splitlines()[3] == "  1" + " " * 14
+
+
 def test_right_justify():
     t = Table()
     t.add_column("project")

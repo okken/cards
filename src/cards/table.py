@@ -32,8 +32,9 @@ class Table:
     def add_column(self, header: str, justify: str = "left", no_wrap: bool = False, max_width: int | None = None):
         self.columns.append(Column(header, justify, no_wrap, max_width))
 
-    def add_row(self, *cells: str):
-        self.rows.append([str(cell) for cell in cells])
+    def add_row(self, *cells: str | None):
+        """A row of cells; None is an empty cell."""
+        self.rows.append(["" if cell is None else str(cell) for cell in cells])
 
     def render(self, width: int | None = None) -> str:
         """The table as text, ending with a newline, fitted to width (the terminal's width by default)."""
