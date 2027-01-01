@@ -2,11 +2,7 @@
 import os
 import re
 import sys
-from io import StringIO
 import pathlib
-import rich
-from rich.table import Table
-from rich.box import SIMPLE
 from contextlib import contextmanager
 from datetime import datetime
 from enum import Enum
@@ -16,6 +12,7 @@ import cards
 from cards import agent_guide
 from cards.output import OUTPUT, card_to_json, emit, fail, interactive, use_json
 from cards.remote import OwnerNotFound, RemoteCardsDB, RemoteError
+from cards.table import Table
 
 import click
 import typer
@@ -313,7 +310,7 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
     all_projects = isinstance(db, RemoteCardsDB) and listed_project is None
     if listed_project:
         print(f"Project: {listed_project}")
-    table = Table(box=SIMPLE, header_style="")
+    table = Table()
     table.add_column("ID")
     table.add_column("state")
     if show_priority:
@@ -328,7 +325,7 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
         table.add_column("waiting on")
     if show_handoff:
         table.add_column("from")
-        table.add_column("note", no_wrap=True, overflow="ellipsis", max_width=30)
+        table.add_column("note", no_wrap=True, max_width=30)
     table.add_column("summary")
     for t, shown_priority in zip(the_cards, shown_priorities):
         owner = [t.owner or ""] if show_owner else []
@@ -342,9 +339,7 @@ def print_cards(db, the_cards, show_list=False, show_handoff=False, show_owner=T
             extra.extend([handoff_by(t.handoff), short_note(t.handoff)])
         priority = [shown_priority] if show_priority else []
         table.add_row(str(t.id), t.state, *priority, *owner, *extra, summary)
-    out = StringIO()
-    rich.print(table, file=out)
-    print(out.getvalue())
+    print(table.render())
     if any(t.details for t in the_cards):
         print("* has details: cards details ID\n")
 
@@ -653,7 +648,7 @@ def projects(ctx: typer.Context, json_out: bool = JSON_OPTION):
             emit({"projects": db.list_projects()})
             return
         current = os.getenv("CARDS_PROJECT", "")
-        table = Table(box=SIMPLE, header_style="")
+        table = Table()
         table.add_column("project")
         table.add_column("open cards", justify="right")
         table.add_column("")
@@ -664,9 +659,7 @@ def projects(ctx: typer.Context, json_out: bool = JSON_OPTION):
             if current and p["name"].lower() == current.lower():
                 notes.append("CARDS_PROJECT")
             table.add_row(p["name"], str(p["open_cards"]), ", ".join(notes))
-        out = StringIO()
-        rich.print(table, file=out)
-        print(out.getvalue())
+        print(table.render())
 
 
 @projects_app.command("add")

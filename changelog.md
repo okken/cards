@@ -67,6 +67,10 @@ TEMPLATE_END
   - Several people or agents can use the same local file at once. Every change is a
     transaction, so none is lost when two processes write at the same moment, and
     `cards next --claim` gives each of them a different card.
+- Tables (`cards list`, `cards waiting`, `cards projects`) are drawn by cards itself instead of
+  Rich. They look the same, and still fit the terminal's width.
+  - Square brackets and `:emoji:` codes in a summary now print as typed; Rich read them as
+    styles and emoji.
 
 ## [3.5.0] - 27-Dec-2026
 

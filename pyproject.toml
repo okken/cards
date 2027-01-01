@@ -19,7 +19,6 @@ classifiers = [
 requires-python=">=3.10"
 dependencies = [
     "typer==0.17.4",
-    "rich==14.1.0"
 ]
 
 [project.optional-dependencies]

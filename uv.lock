@@ -34,7 +34,6 @@ wheels = [
 name = "cards"
 source = { editable = "." }
 dependencies = [
-    { name = "rich" },
     { name = "typer" },
 ]
 
@@ -56,7 +55,6 @@ requires-dist = [
     { name = "coverage", marker = "extra == 'test'" },
     { name = "pytest", marker = "extra == 'test'" },
     { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "rich", specifier = "==14.1.0" },
     { name = "ruff", marker = "extra == 'test'" },
     { name = "tox", marker = "extra == 'test'" },
     { name = "tox-uv", marker = "extra == 'test'" },
