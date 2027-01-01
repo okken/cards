@@ -28,3 +28,21 @@ jobs:
         run: pip install tox tox-uv
       - name: Run Tox
         run: tox -e py
+
+  windows:
+    # Students often use Windows, where the locale's encoding (often cp1252) and the console differ from
+    # Linux and macOS. One job on the newest stable Python keeps the cost low.
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: 'pip'
+
+      - name: Install Tox and any other packages
+        run: pip install tox tox-uv
+      - name: Run Tox
+        run: tox -e py
