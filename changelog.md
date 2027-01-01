@@ -71,6 +71,17 @@ TEMPLATE_END
   Rich. They look the same, and still fit the terminal's width.
   - Square brackets and `:emoji:` codes in a summary now print as typed; Rich read them as
     styles and emoji.
+- The command line is read with Python's `argparse` instead of Typer. Commands, options,
+  output and exit codes are the same.
+  - `--help` is plain text now, and `-h` works too.
+  - Usage errors keep their wording, like `Error: Missing argument 'SUMMARY...'.`, and still
+    exit with 2.
+  - `$EDITOR` (or `$VISUAL`) can include options, like `code --wait`.
+
+### Removed
+
+- The `tinydb`, `typer` and `rich` dependencies, and the packages they installed with cards
+  (`click`, `shellingham`, `markdown-it-py`, `mdurl`, `pygments` and `typing-extensions`).
 
 ## [3.5.0] - 27-Dec-2026
 

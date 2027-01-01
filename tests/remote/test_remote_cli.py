@@ -7,7 +7,7 @@ import shlex
 import pytest
 from cards.cli import app, local_time
 from cards.remote import RemoteCardsDB, RemoteError
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 runner = CliRunner()
 
@@ -126,7 +126,7 @@ def test_park(remote_env, command):
 def test_details_show_and_edit(remote_env, interactive, monkeypatch):
     run("add noted")
     assert "(no details)" in run("details 1")[1]
-    monkeypatch.setattr("typer.edit", lambda text: "some **markdown**\n")
+    monkeypatch.setattr("cards.terminal.edit", lambda text: "some **markdown**\n")
     run("details 1 --edit")
     assert remote_env.cards[1]["details"] == "some **markdown**"
     code, out = run("list")
@@ -149,7 +149,7 @@ def test_later_and_sooner(remote_env):
 
 
 def test_list_hides_done_and_add_details(remote_env, interactive, monkeypatch):
-    monkeypatch.setattr("typer.edit", lambda text: "notes\n")
+    monkeypatch.setattr("cards.terminal.edit", lambda text: "notes\n")
     run("add noted -d")
     run("add finished")
     run("finish 2")

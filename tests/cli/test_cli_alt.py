@@ -262,14 +262,14 @@ def test_details_show_empty(cards_db):
 
 def test_details_edit(cards_db, interactive, monkeypatch):
     i = cards_db.add_card(cards.Card("noted", details="old"))
-    monkeypatch.setattr("typer.edit", lambda text: text.replace("old", "new") + "\n")
+    monkeypatch.setattr("cards.terminal.edit", lambda text: text.replace("old", "new") + "\n")
     cards_cli(f"details {i} --edit")
     assert cards_db.get_card(i).details == "new"
 
 
 def test_details_edit_unchanged(cards_db, interactive, monkeypatch):
     i = cards_db.add_card(cards.Card("noted", details="old"))
-    monkeypatch.setattr("typer.edit", lambda text: None)
+    monkeypatch.setattr("cards.terminal.edit", lambda text: None)
     assert cards_cli(f"details {i} --edit") == "No changes."
     assert cards_db.get_card(i).details == "old"
 
@@ -336,13 +336,13 @@ def test_later_note_counts_open_cards_only(cards_db):
 
 
 def test_add_with_details(cards_db, interactive, monkeypatch):
-    monkeypatch.setattr("typer.edit", lambda text: "some notes\n")
+    monkeypatch.setattr("cards.terminal.edit", lambda text: "some notes\n")
     cards_cli("add noted -d")
     assert cards_db.list_cards()[0].details == "some notes"
 
 
 def test_add_with_details_editor_closed(cards_db, interactive, monkeypatch):
-    monkeypatch.setattr("typer.edit", lambda text: None)
+    monkeypatch.setattr("cards.terminal.edit", lambda text: None)
     cards_cli("add plain --details")
     card = cards_db.list_cards()[0]
     assert (card.summary, card.details) == ("plain", None)

@@ -7,7 +7,7 @@ import shlex
 from cards import Card
 from cards.cli import app
 from cards.remote import RemoteCardsDB
-from typer.testing import CliRunner
+from cards_cli_helper import CliRunner
 
 runner = CliRunner()
 
