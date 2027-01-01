@@ -32,6 +32,11 @@ test = [
 [project.urls]
 Home = "https://github.com/okken/cards"
 
+[tool.ruff.lint]
+# ruff's classic defaults: syntax errors, undefined names, unused imports and variables. Listed here so a newer ruff
+# doesn't fail `make lint` with rules it turns on by default.
+select = ["E4", "E7", "E9", "F"]
+
 [project.scripts]
-cards = "cards:app"
+cards = "cards.cli:app"
 

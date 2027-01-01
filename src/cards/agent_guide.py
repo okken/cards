@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pathlib
+import shlex
 from typing import Optional
 
 START = "<!-- cards agent-guide: start -->"
@@ -88,7 +89,8 @@ def guide_text(agent: Optional[str] = None, developer: str = "me") -> str:
 
 
 def _quote(name: str) -> str:
-    return f'"{name}"' if " " in name else name
+    """name as one word in a shell command, quoted only if it needs it, so the agent can copy the command as is."""
+    return shlex.quote(name)
 
 
 class BrokenSection(Exception):

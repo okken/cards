@@ -3,6 +3,9 @@ Test Cases
 * `version` returns the correct version
 """
 import re
+import subprocess
+import sys
+
 import cards
 
 
@@ -15,3 +18,10 @@ def test_version():
     """
     version = cards.__version__
     assert re.match(r"\d+\.\d+\.\d+", version)
+
+
+def test_importing_cards_leaves_the_cli_out():
+    """The library doesn't load the command line; the `cards` command runs cards.cli:app."""
+    code = "import sys, cards; print('cards.cli' in sys.modules, hasattr(cards, 'CardsDB'))"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert result.stdout.split() == ["False", "True"]

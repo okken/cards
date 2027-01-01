@@ -267,3 +267,10 @@ def test_card_not_found_when_the_teams_list_cant_be_read(monkeypatch):
     db = RemoteCardsDB("https://cards.test", "gone", "secret-key")
     with pytest.raises(InvalidCardId):
         db._check(404, {"detail": "Not found."}, card_id=5)
+
+
+def test_team_is_quoted_whole(server):
+    """A "/" or ".." in CARDS_TEAM can't change the request path."""
+    db = RemoteCardsDB(server, "../teams", "secret-key")
+    db.count()
+    assert Handler.seen[0][1] == "/a/..%2Fteams/api/cards/count/"

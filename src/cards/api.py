@@ -2,9 +2,7 @@
 API for the cards project
 """
 from __future__ import annotations
-from dataclasses import asdict
-from dataclasses import dataclass
-from dataclasses import field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -59,7 +57,9 @@ class Card:
 
     @classmethod
     def from_dict(cls, d):
-        d = dict(d)
+        # Only the fields Card has: a hand edit, or a file written by a newer cards, may have others.
+        known = {f.name for f in fields(cls)}
+        d = {k: v for k, v in d.items() if k in known or k == "later"}
         # Before 3.2 the Later list was a separate `later` flag, and there was a "low" priority (now normal).
         # Setting a priority clears the old flag (see CardsDB.update_card).
         old_later = d.pop("later", None)
@@ -84,9 +84,11 @@ class Card:
         return asdict(self)
 
     def stored_dict(self):
-        """What goes in the local database: everything but waiting_on, which is worked out on reading."""
+        """What goes in the local database: everything but waiting_on, which is worked out on reading, and id,
+        which is the row's."""
         d = self.to_dict()
         del d["waiting_on"]
+        del d["id"]
         return d
 
     def matches(self, text):
@@ -160,9 +162,7 @@ class CardsDB:
         if card.owner is None:
             card.owner = ""
         card.depends_on = self._check_dependencies(card.depends_on or [])
-        card_id = self._db.create(card.stored_dict())
-        self._db.update(card_id, {"id": card_id})
-        return card_id
+        return self._db.create(card.stored_dict())  # the new row's number is the card's id
 
     def get_card(self, card_id: int) -> Card:
         """Return a card with a matching id."""

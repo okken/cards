@@ -114,7 +114,8 @@ class RemoteCardsDB:
         self._team = team
         self._api_key = api_key
         self._project = project or None
-        self._base = f"{self._url}/a/{urllib.parse.quote(team)}/api/"
+        # safe="": a "/" in the team is quoted too, so it can't change the path.
+        self._base = f"{self._url}/a/{urllib.parse.quote(team, safe='')}/api/"
         # The project the last list_cards() showed, as named by the web app (None for "all").
         self.listed_project: str | None = None
 
