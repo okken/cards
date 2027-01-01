@@ -286,7 +286,7 @@ class CardsDB:
         # A deleted local card is gone for good, so cards that depended on it no longer do.
         for item in self._db.read_all():
             if card_id in (item.get("depends_on") or []):
-                self._db.update(item.doc_id, {"depends_on": [n for n in item["depends_on"] if n != card_id]})
+                self._db.update(item["id"], {"depends_on": [n for n in item["depends_on"] if n != card_id]})
 
     def _check_dependencies(self, numbers: list[int], card_id: int | None = None) -> list[int]:
         """The numbers, sorted and without repeats, once checked: every card exists, and card_id (None for a new

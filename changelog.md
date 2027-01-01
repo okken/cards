@@ -47,6 +47,24 @@ TEMPLATE_END
 
 -->
 
+## [Unreleased]
+
+### Highlights
+
+- No third-party dependencies: cards runs on Python's standard library alone.
+
+### Migration Notes
+
+- Local cards are now in a SQLite file, `.cards_db.sqlite`, next to the old `.cards_db.json`
+  (in `~/cards_db`, or `CARDS_DB_DIR`).
+  - The first time cards runs, it copies your cards from the old file into the new one,
+    keeping their numbers. The old file is left as it is, as a backup, and isn't read again.
+  - Going back to an older cards version reads the old file, without changes made since.
+
+### Changed
+
+- Local cards are stored with Python's `sqlite3` instead of TinyDB.
+
 ## [3.5.0] - 27-Dec-2026
 
 ### Highlights
